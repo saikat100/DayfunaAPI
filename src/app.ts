@@ -12,6 +12,13 @@ import { sanitizeMiddleware } from './middleware/sanitize.middleware'
 
 const app: Application = express()
 
+// Trust the first proxy hop (reverse proxy / load balancer) so req.ip and
+// rate limiting see the real client IP instead of the proxy's. Bump to a
+// higher number if there's more than one proxy in front (e.g. CDN + Nginx).
+if (config.nodeEnv === 'production') {
+  app.set('trust proxy', 1)
+}
+
 // ─── Security Headers ──────────────────────────────────────────────────────────
 app.use(helmet())
 

@@ -1,1 +1,150 @@
 # DayfunaAPI
+
+Express + Prisma + MySQL REST API for [Dayfuna](https://github.com/saikat100/Dayfuna-new) — a multi-vendor service marketplace connecting clients with verified agencies for visa processing, apartment rentals, university applications, legal support, and more.
+
+The frontend lives in a separate repository: [saikat100/Dayfuna-new](https://github.com/saikat100/Dayfuna-new).
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Runtime | Node.js, Express 5, TypeScript 6 |
+| ORM | Prisma 5 |
+| Database | MySQL |
+| Auth | JWT (jsonwebtoken + bcryptjs), access + refresh token rotation |
+| Validation | Zod |
+| File uploads | Multer + ImgBB |
+| Security | Helmet, express-rate-limit, xss, CORS |
+| Logging | Winston, Morgan |
+
+---
+
+## Project Structure
+
+```
+DayfunaAPI/
+├── prisma/
+│   └── schema.prisma       # Data model & migrations
+├── src/
+│   ├── config/              # Env loading, database connection
+│   ├── controllers/         # Request handlers
+│   ├── middleware/           # Auth, role guards, validation, rate limiting, uploads
+│   ├── routes/               # Route definitions
+│   ├── services/             # Business logic / Prisma queries
+│   ├── utils/                 # Shared helpers (JWT, slugs, pagination, logging…)
+│   ├── validators/           # Zod schemas
+│   ├── types/                # Shared TypeScript types
+│   └── app.ts / index.ts     # Express app & server bootstrap
+└── dayfuna_schema.sql       # Reference SQL schema dump
+```
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 18+
+- MySQL 8+
+
+### Setup
+
+```bash
+git clone https://github.com/saikat100/DayfunaAPI.git
+cd DayfunaAPI
+npm install
+
+# Copy the environment template and fill in real values
+cp .env.example .env
+```
+
+**Required environment variables** (`.env`):
+
+| Variable | Description |
+|---|---|
+| `PORT` | Port the server listens on (e.g. `8000`) |
+| `NODE_ENV` | `development` or `production` |
+| `DATABASE_URL` | MySQL connection string — percent-encode any special characters in the password |
+| `JWT_SECRET` | Access token signing secret — long, random, unique per environment |
+| `JWT_EXPIRES_IN` | Access token lifetime (e.g. `15m`) — keep short; refresh tokens handle renewal |
+| `JWT_REFRESH_SECRET` | Refresh token signing secret — must differ from `JWT_SECRET` |
+| `JWT_REFRESH_EXPIRES_IN` | Refresh token lifetime (e.g. `30d`) |
+| `IMAGEBB_API_KEY` | ImgBB API key for image uploads; omit and uploads fall back to placeholder URLs |
+| `CLIENT_URL` | Exact origin of the frontend, used for CORS (e.g. `https://dayfuna.com`) |
+| `BCRYPT_ROUNDS` | Password hashing cost factor (e.g. `12`) |
+
+Generate strong secrets with:
+
+```bash
+openssl rand -base64 64
+```
+
+```bash
+# Generate the Prisma client
+npm run prisma:generate
+
+# Apply migrations
+npm run prisma:migrate
+
+# Start the dev server (http://localhost:8000)
+npm run dev
+```
+
+---
+
+## Available Scripts
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the API with ts-node-dev (hot reload) |
+| `npm run build` | Compile TypeScript to `dist/` |
+| `npm start` | Run the compiled production server |
+| `npm run prisma:generate` | Regenerate the Prisma client |
+| `npm run prisma:migrate` | Apply database migrations |
+| `npm run prisma:studio` | Open Prisma Studio GUI |
+
+---
+
+## API Overview
+
+All routes are mounted under `/api/v1`. Roles: `USER`, `AGENCY`, `ADMIN`.
+
+| Resource | Base path | Notes |
+|---|---|---|
+| Auth | `/auth` | Register, login, refresh, logout, current user |
+| Users | `/users` | Own profile & dashboard |
+| Agencies | `/agencies` | Public listing/detail, agency dashboard & bookings, admin verify |
+| Services | `/services` | Public listing/detail, agency CRUD, admin featured/active toggles |
+| Categories | `/categories` | Public listing/detail, admin CRUD |
+| Bookings | `/bookings` | Role-scoped listing (own / agency's / all), status updates |
+| Payments | `/payments` | Create & retrieve payments for a booking |
+| Reviews | `/reviews` | Public listing per service/agency, create, agency reply |
+| Notifications | `/notifications` | Own notifications, unread count, mark read |
+| Chats | `/chats` | Per-booking chat threads and messages |
+| Documents | `/documents` | Upload/list/delete booking documents |
+| Blogs | `/blogs` | Public listing/detail, admin CRUD |
+| Banners | `/banners` | Public active banners, admin CRUD |
+| Uploads | `/uploads` | Generic authenticated image upload |
+| Admin | `/admin` | Dashboard stats, users, agencies, services, bookings, commissions |
+
+Health check: `GET /api/health`.
+
+---
+
+## Deployment
+
+Pushing to `main` triggers `.github/workflows/deploy.yml`, which SSHes into the production host and runs `/root/deploy-backend.sh`. Configure these repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `SSH_HOST`
+- `SSH_USER`
+- `SSH_PRIVATE_KEY`
+
+In production, set `NODE_ENV=production` — this also enables `trust proxy`, required for correct client IPs and rate limiting behind a reverse proxy/load balancer.
+
+---
+
+## License
+
+Private — all rights reserved.
