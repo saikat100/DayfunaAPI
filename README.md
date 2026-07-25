@@ -26,7 +26,8 @@ The frontend lives in a separate repository: [saikat100/Dayfuna-new](https://git
 ```
 DayfunaAPI/
 ├── prisma/
-│   └── schema.prisma       # Data model & migrations
+│   ├── schema.prisma        # Data model — source of truth
+│   └── migrations/          # Versioned migration history
 ├── src/
 │   ├── config/              # Env loading, database connection
 │   ├── controllers/         # Request handlers
@@ -37,7 +38,6 @@ DayfunaAPI/
 │   ├── validators/           # Zod schemas
 │   ├── types/                # Shared TypeScript types
 │   └── app.ts / index.ts     # Express app & server bootstrap
-└── dayfuna_schema.sql       # Reference SQL schema dump
 ```
 
 ---
@@ -85,12 +85,14 @@ openssl rand -base64 64
 # Generate the Prisma client
 npm run prisma:generate
 
-# Apply migrations
+# Apply migrations (creates a fresh dev DB from prisma/migrations/)
 npm run prisma:migrate
 
 # Start the dev server (http://localhost:8000)
 npm run dev
 ```
+
+> **Already have a populated local database from before migrations existed?** Running `prisma:migrate` will fail with "table already exists". Instead, tell Prisma the baseline migration is already satisfied: `npx prisma migrate resolve --applied <migration_folder_name>`. Only needed once, on databases that predate `prisma/migrations/`.
 
 ---
 
@@ -102,7 +104,8 @@ npm run dev
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run the compiled production server |
 | `npm run prisma:generate` | Regenerate the Prisma client |
-| `npm run prisma:migrate` | Apply database migrations |
+| `npm run prisma:migrate` | Create & apply a migration (development only) |
+| `npm run prisma:migrate:deploy` | Apply pending migrations non-interactively (use in production/CI) |
 | `npm run prisma:studio` | Open Prisma Studio GUI |
 
 ---
@@ -142,6 +145,8 @@ Pushing to `main` triggers `.github/workflows/deploy.yml`, which SSHes into the 
 - `SSH_PRIVATE_KEY`
 
 In production, set `NODE_ENV=production` — this also enables `trust proxy`, required for correct client IPs and rate limiting behind a reverse proxy/load balancer.
+
+`/root/deploy-backend.sh` should include `npm run prisma:migrate:deploy` (not `prisma:migrate`, which is interactive) before restarting the server, so schema changes are applied automatically on deploy.
 
 ---
 
