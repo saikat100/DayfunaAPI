@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import { prisma } from '../config/database'
 import { hashPassword, comparePassword } from '../utils/hash.util'
 import {
@@ -7,7 +8,15 @@ import {
   AuthError,
 } from '../utils/jwt.util'
 import { generateUniqueSlug } from '../utils/slug.util'
+import { sendPasswordResetEmail } from '../utils/mailer.util'
+import { config } from '../config/env'
 import { JWTPayload } from '../types'
+
+const PASSWORD_RESET_TOKEN_BYTES = 32
+const PASSWORD_RESET_EXPIRY_MS = 60 * 60 * 1000 // 1 hour
+
+const hashResetToken = (token: string): string =>
+  crypto.createHash('sha256').update(token).digest('hex')
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -24,6 +33,8 @@ export interface UserRecord {
   isEmailVerified: boolean
   emailVerifiedAt: Date | null
   refreshToken: string | null
+  passwordResetToken: string | null
+  passwordResetExpires: Date | null
   createdAt: Date
   updatedAt: Date
   deletedAt: Date | null
@@ -263,5 +274,63 @@ export const authService = {
     }
 
     return sanitizeUserWithAgency(user)
+  },
+
+  /**
+   * Issue a password reset token and email it to the user, if an account
+   * with that email exists. Always resolves silently (never reveals
+   * whether the email is registered) to prevent account enumeration.
+   */
+  async forgotPassword(email: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { email } }) as UserRecord | null
+    if (!user || user.deletedAt) {
+      return
+    }
+
+    const rawToken = crypto.randomBytes(PASSWORD_RESET_TOKEN_BYTES).toString('hex')
+    const hashedToken = hashResetToken(rawToken)
+    const expires = new Date(Date.now() + PASSWORD_RESET_EXPIRY_MS)
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordResetToken: hashedToken,
+        passwordResetExpires: expires,
+      } as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+    })
+
+    const resetUrl = `${config.client.url}/reset-password?token=${rawToken}`
+    await sendPasswordResetEmail(user.email, user.name, resetUrl)
+  },
+
+  /**
+   * Consume a password reset token: verify it's valid and unexpired, set
+   * the new password, and invalidate the token plus any existing session.
+   */
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    const hashedToken = hashResetToken(token)
+
+    const user = await prisma.user.findFirst({
+      where: {
+        passwordResetToken: hashedToken,
+        passwordResetExpires: { gt: new Date() },
+      } as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+    }) as UserRecord | null
+
+    if (!user) {
+      throw new AuthError('This reset link is invalid or has expired', 400)
+    }
+
+    const hashed = await hashPassword(newPassword)
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: hashed,
+        passwordResetToken: null,
+        passwordResetExpires: null,
+        refreshToken: null,
+      } as any, // eslint-disable-line @typescript-eslint/no-explicit-any
+    })
   },
 }

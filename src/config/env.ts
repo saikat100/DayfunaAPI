@@ -37,6 +37,14 @@ export const config = {
     apiKey: getEnv('IMAGEBB_API_KEY', ''),
   },
 
+  email: {
+    host: getEnv('EMAIL_HOST', 'smtp.gmail.com'),
+    port: parseInt(getEnv('EMAIL_PORT', '587'), 10),
+    user: getEnv('EMAIL_USER', ''),
+    password: getEnv('EMAIL_PASSWORD', ''),
+    from: getEnv('EMAIL_FROM', 'Dayfuna <no-reply@dayfuna.com>'),
+  },
+
   bcrypt: {
     rounds: parseInt(getEnv('BCRYPT_ROUNDS', '12'), 10),
   },

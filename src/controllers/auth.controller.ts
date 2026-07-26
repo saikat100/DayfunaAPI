@@ -5,6 +5,8 @@ import { AuthError } from '../utils/jwt.util'
 import {
   registerSchema,
   loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
 } from '../validators/auth.validator'
 
 // ─── Register ─────────────────────────────────────────────────────────────────
@@ -98,6 +100,58 @@ export const logout: RequestHandler = async (req, res, next): Promise<void> => {
 
     await authService.logout(userId)
     ApiResponse.success(res, null, 'Logged out successfully')
+  } catch (err) {
+    if (err instanceof AuthError) {
+      res.status(err.statusCode).json({ success: false, message: err.message })
+      return
+    }
+    next(err)
+  }
+}
+
+// ─── Forgot Password ──────────────────────────────────────────────────────────
+
+export const forgotPassword: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const parsed = forgotPasswordSchema.safeParse(req.body)
+    if (!parsed.success) {
+      const errors = parsed.error.issues.map((issue) => ({
+        field: issue.path.join('.') || 'root',
+        message: issue.message,
+      }))
+      res.status(422).json({ success: false, message: 'Validation failed', errors })
+      return
+    }
+
+    await authService.forgotPassword(parsed.data.email)
+    // Always the same response, regardless of whether the email exists —
+    // prevents leaking which addresses have an account.
+    ApiResponse.success(res, null, 'If an account with that email exists, a reset link has been sent.')
+  } catch (err) {
+    if (err instanceof AuthError) {
+      res.status(err.statusCode).json({ success: false, message: err.message })
+      return
+    }
+    next(err)
+  }
+}
+
+// ─── Reset Password ───────────────────────────────────────────────────────────
+
+export const resetPassword: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const parsed = resetPasswordSchema.safeParse(req.body)
+    if (!parsed.success) {
+      const errors = parsed.error.issues.map((issue) => ({
+        field: issue.path.join('.') || 'root',
+        message: issue.message,
+      }))
+      res.status(422).json({ success: false, message: 'Validation failed', errors })
+      return
+    }
+
+    await authService.resetPassword(parsed.data.token, parsed.data.password)
+    ApiResponse.success(res, null, 'Password reset successfully. You can now log in.')
   } catch (err) {
     if (err instanceof AuthError) {
       res.status(err.statusCode).json({ success: false, message: err.message })

@@ -16,6 +16,7 @@ The frontend lives in a separate repository: [saikat100/Dayfuna-new](https://git
 | Auth | JWT (jsonwebtoken + bcryptjs), access + refresh token rotation |
 | Validation | Zod |
 | File uploads | Multer + ImgBB |
+| Email | Nodemailer (SMTP) |
 | Security | Helmet, express-rate-limit, xss, CORS |
 | Logging | Winston, Morgan |
 
@@ -72,8 +73,15 @@ cp .env.example .env
 | `JWT_REFRESH_SECRET` | Refresh token signing secret — must differ from `JWT_SECRET` |
 | `JWT_REFRESH_EXPIRES_IN` | Refresh token lifetime (e.g. `30d`) |
 | `IMAGEBB_API_KEY` | ImgBB API key for image uploads; omit and uploads fall back to placeholder URLs |
-| `CLIENT_URL` | Exact origin of the frontend, used for CORS (e.g. `https://dayfuna.com`) |
+| `CLIENT_URL` | Exact origin of the frontend, used for CORS and building password-reset links (e.g. `https://dayfuna.com`) |
 | `BCRYPT_ROUNDS` | Password hashing cost factor (e.g. `12`) |
+| `EMAIL_HOST` | SMTP host for sending password-reset emails (e.g. `smtp.gmail.com`) |
+| `EMAIL_PORT` | SMTP port (`587` for TLS) |
+| `EMAIL_USER` | SMTP account email — for Gmail, the full `@gmail.com` address |
+| `EMAIL_PASSWORD` | SMTP account password — for Gmail, a 16-character [App Password](https://myaccount.google.com/apppasswords), not your normal login password |
+| `EMAIL_FROM` | "From" header on sent emails (e.g. `Dayfuna <no-reply@dayfuna.com>`) |
+
+If `EMAIL_USER`/`EMAIL_PASSWORD` are left blank, password-reset emails aren't sent — the reset link is logged to the console instead, which is convenient for local development without setting up SMTP.
 
 Generate strong secrets with:
 
@@ -116,7 +124,7 @@ All routes are mounted under `/api/v1`. Roles: `USER`, `AGENCY`, `ADMIN`.
 
 | Resource | Base path | Notes |
 |---|---|---|
-| Auth | `/auth` | Register, login, refresh, logout, current user |
+| Auth | `/auth` | Register, login, refresh, logout, current user, forgot/reset password |
 | Users | `/users` | Own profile & dashboard |
 | Agencies | `/agencies` | Public listing/detail, agency dashboard & bookings, admin verify |
 | Services | `/services` | Public listing/detail, agency CRUD, admin featured/active toggles |
