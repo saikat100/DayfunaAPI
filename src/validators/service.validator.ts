@@ -2,7 +2,35 @@ import { z } from 'zod'
 
 // ─── Price Type Enum ───────────────────────────────────────────────────────────
 
-const PriceTypeEnum = z.enum(['FIXED', 'HOURLY', 'CUSTOM'])
+const PriceTypeEnum = z.enum(['FIXED', 'HOURLY', 'CUSTOM', 'PER_NIGHT', 'PER_PERSON'])
+
+const PropertyTypeEnum = z.enum(['APARTMENT', 'HOUSE', 'HOTEL_ROOM', 'TRAVEL_PACKAGE'])
+const CancellationPolicyEnum = z.enum(['FLEXIBLE', 'MODERATE', 'STRICT'])
+const TimeString = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:mm (24h)')
+const nonNegInt = z.number().int().min(0)
+
+/** Stay / location fields shared by create and update (all optional). */
+const stayFields = {
+  propertyType: PropertyTypeEnum.optional().nullable(),
+  address: z.string().max(300).optional().nullable(),
+  city: z.string().max(100).optional().nullable(),
+  area: z.string().max(100).optional().nullable(),
+  country: z.string().max(100).optional().nullable(),
+  latitude: z.number().min(-90).max(90).optional().nullable(),
+  longitude: z.number().min(-180).max(180).optional().nullable(),
+  maxGuests: z.number().int().positive().max(100).optional().nullable(),
+  bedrooms: nonNegInt.max(100).optional().nullable(),
+  beds: nonNegInt.max(200).optional().nullable(),
+  bathrooms: nonNegInt.max(100).optional().nullable(),
+  amenities: z.array(z.string().min(1).max(60)).max(100).optional().nullable(),
+  checkInTime: TimeString.optional().nullable(),
+  checkOutTime: TimeString.optional().nullable(),
+  minNights: z.number().int().positive().max(365).optional(),
+  maxNights: z.number().int().positive().max(365).optional().nullable(),
+  cleaningFee: z.number().min(0).optional(),
+  houseRules: z.string().max(5000).optional().nullable(),
+  cancellationPolicy: CancellationPolicyEnum.optional(),
+}
 
 // ─── Create Service Schema ─────────────────────────────────────────────────────
 
@@ -58,6 +86,8 @@ export const createServiceSchema = z.object({
     .array(z.string().min(1, 'Requirement entry cannot be empty').max(500, 'Requirement entry too long'))
     .optional()
     .default([]),
+
+  ...stayFields,
 })
 
 // ─── Update Service Schema ─────────────────────────────────────────────────────
@@ -120,6 +150,8 @@ export const updateServiceSchema = z.object({
   isActive: z
     .boolean()
     .optional(),
+
+  ...stayFields,
 })
 
 // ─── Service Query Filter Schema ───────────────────────────────────────────────
@@ -166,6 +198,18 @@ export const serviceQuerySchema = z.object({
 
   search: z.string().optional(),
 
+  city: z.string().trim().optional(),
+  area: z.string().trim().optional(),
+  propertyType: PropertyTypeEnum.optional(),
+  minGuests: z.string().optional().transform((v) => (v ? parseInt(v, 10) : undefined)),
+  bedrooms: z.string().optional().transform((v) => (v ? parseInt(v, 10) : undefined)),
+  amenities: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.split(',').map((a) => a.trim()).filter(Boolean) : undefined)),
+  checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'checkIn must be YYYY-MM-DD').optional(),
+  checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'checkOut must be YYYY-MM-DD').optional(),
+
   sortBy: z
     .enum(['price', 'rating', 'createdAt'])
     .optional()
@@ -182,3 +226,20 @@ export const serviceQuerySchema = z.object({
 export type CreateServiceInput = z.infer<typeof createServiceSchema>
 export type UpdateServiceInput = z.infer<typeof updateServiceSchema>
 export type ServiceQueryInput = z.infer<typeof serviceQuerySchema>
+
+// ─── Availability / Blocks ─────────────────────────────────────────────────────
+
+const DateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').refine((v) => !isNaN(Date.parse(v)), 'Invalid date')
+
+export const availabilityQuerySchema = z.object({
+  from: DateOnly.optional(),
+  to: DateOnly.optional(),
+})
+
+export const createBlockSchema = z
+  .object({
+    startDate: DateOnly,
+    endDate: DateOnly,
+    reason: z.string().max(300).optional().nullable(),
+  })
+  .refine((v) => v.endDate >= v.startDate, { message: 'endDate must be on or after startDate', path: ['endDate'] })

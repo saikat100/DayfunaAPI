@@ -127,9 +127,9 @@ All routes are mounted under `/api/v1`. Roles: `USER`, `AGENCY`, `ADMIN`.
 | Auth | `/auth` | Register, login, refresh, logout, current user, forgot/reset password |
 | Users | `/users` | Own profile & dashboard |
 | Agencies | `/agencies` | Public listing/detail, agency dashboard & bookings, admin verify |
-| Services | `/services` | Public listing/detail, agency CRUD, admin featured/active toggles |
+| Services | `/services` | Public listing/detail (stay filters: `city`, `area`, `propertyType`, `minGuests`, `bedrooms`, `amenities`, `minPrice`/`maxPrice`, `checkIn`+`checkOut`), `GET /:id/availability?from=&to=`, host date blocks `GET/POST /:id/blocks`, `DELETE /:id/blocks/:blockId`, agency CRUD, admin featured/active toggles |
 | Categories | `/categories` | Public listing/detail, admin CRUD |
-| Bookings | `/bookings` | Role-scoped listing (own / agency's / all), status updates |
+| Bookings | `/bookings` | Create (stays require `checkIn`, `checkOut`, `guests`; overlapping dates return 409), role-scoped listing (own / agency's / all), status updates |
 | Payments | `/payments` | Create & retrieve payments for a booking |
 | Reviews | `/reviews` | Public listing per service/agency, create, agency reply |
 | Notifications | `/notifications` | Own notifications, unread count, mark read |

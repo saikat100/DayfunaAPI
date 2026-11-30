@@ -49,3 +49,4 @@ uploads/
 
 # ─── Claude Code ──────────────────────────────────────────────────────────────
 .claude/
+prisma/seed.demo.ts

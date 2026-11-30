@@ -1,4 +1,7 @@
+import { Prisma } from '@prisma/client'
 import { prisma } from '../config/database'
+import { parseDateOnly } from '../utils/date.util'
+import { bookingOverlapWhere, blockOverlapWhere, getUnavailableRanges, BLOCKING_STATUSES } from './availability.service'
 import { generateUniqueSlug } from '../utils/slug.util'
 import { getPaginationParams, buildPaginatedMeta } from '../utils/pagination.util'
 import {
@@ -56,20 +59,38 @@ const reviewSelect = {
 
 type SortOrder = 'asc' | 'desc'
 
-interface ServiceWhereInput {
-  isActive: boolean
-  deletedAt: null
-  categoryId?: number
-  agencyId?: number
-  isFeatured?: boolean
-  title?: { contains: string }
-  price?: { gte?: string; lte?: string }
-}
-
 interface ServiceOrderBy {
   price?: SortOrder
   rating?: SortOrder
   createdAt?: SortOrder
+}
+
+/** Map validated stay fields onto Prisma data. `undefined` keys are left untouched. */
+function stayData(data: CreateServiceInput | UpdateServiceInput) {
+  const pick = <T,>(v: T | undefined) => v
+  return {
+    propertyType: pick(data.propertyType),
+    address: pick(data.address),
+    city: pick(data.city),
+    area: pick(data.area),
+    ...(data.country !== undefined && { country: data.country }),
+    latitude: pick(data.latitude),
+    longitude: pick(data.longitude),
+    maxGuests: pick(data.maxGuests),
+    bedrooms: pick(data.bedrooms),
+    beds: pick(data.beds),
+    bathrooms: pick(data.bathrooms),
+    ...(data.amenities !== undefined && {
+      amenities: (data.amenities && data.amenities.length > 0 ? data.amenities : Prisma.DbNull) as Prisma.InputJsonValue,
+    }),
+    checkInTime: pick(data.checkInTime),
+    checkOutTime: pick(data.checkOutTime),
+    ...(data.minNights !== undefined && { minNights: data.minNights }),
+    maxNights: pick(data.maxNights),
+    ...(data.cleaningFee !== undefined && { cleaningFee: String(data.cleaningFee) }),
+    houseRules: pick(data.houseRules),
+    ...(data.cancellationPolicy !== undefined && { cancellationPolicy: data.cancellationPolicy }),
+  }
 }
 
 // ─── Service Service ───────────────────────────────────────────────────────────
@@ -80,23 +101,53 @@ export const serviceService = {
    * Includes agency summary and category for each service.
    */
   async getAll(params: ServiceQueryInput) {
-    const { page, limit, categoryId, agencyId, minPrice, maxPrice, isFeatured, search, sortBy, sortOrder } = params
+    const {
+      page, limit, categoryId, agencyId, minPrice, maxPrice, isFeatured, search, sortBy, sortOrder,
+      city, area, propertyType, minGuests, bedrooms, amenities, checkIn, checkOut,
+    } = params
 
     const { skip } = getPaginationParams({ page, limit })
 
-    const where: ServiceWhereInput = {
+    const and: Prisma.ServiceWhereInput[] = []
+    if (search) {
+      and.push({ OR: [{ title: { contains: search } }, { city: { contains: search } }, { area: { contains: search } }] })
+    }
+    for (const a of amenities ?? []) {
+      and.push({ amenities: { array_contains: a } })
+    }
+    if (checkIn && checkOut) {
+      const from = parseDateOnly(checkIn)
+      const to = parseDateOnly(checkOut)
+      if (!isNaN(from.getTime()) && !isNaN(to.getTime()) && to > from) {
+        and.push({
+          NOT: {
+            OR: [
+              { bookings: { some: bookingOverlapWhere(from, to) } },
+              { blocks: { some: blockOverlapWhere(from, to) } },
+            ],
+          },
+        })
+      }
+    }
+
+    const where: Prisma.ServiceWhereInput = {
       isActive: true,
       deletedAt: null,
       ...(categoryId !== undefined && { categoryId }),
       ...(agencyId !== undefined && { agencyId }),
       ...(isFeatured !== undefined && { isFeatured }),
-      ...(search && { title: { contains: search } }),
+      ...(city && { city }),
+      ...(area && { area }),
+      ...(propertyType && { propertyType }),
+      ...(minGuests !== undefined && !isNaN(minGuests) && { maxGuests: { gte: minGuests } }),
+      ...(bedrooms !== undefined && !isNaN(bedrooms) && { bedrooms: { gte: bedrooms } }),
       ...((minPrice !== undefined || maxPrice !== undefined) && {
         price: {
           ...(minPrice !== undefined && { gte: String(minPrice) }),
           ...(maxPrice !== undefined && { lte: String(maxPrice) }),
         },
       }),
+      ...(and.length > 0 && { AND: and }),
     }
 
     const orderBy: ServiceOrderBy =
@@ -107,10 +158,8 @@ export const serviceService = {
         : { createdAt: sortOrder }
 
     const [services, total] = await Promise.all([
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      prisma.service.findMany({ where: where as any, skip, take: limit, orderBy, include: { agency: { select: agencySelect }, category: { select: categorySelect } } }),
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      prisma.service.count({ where: where as any }),
+      prisma.service.findMany({ where, skip, take: limit, orderBy, include: { agency: { select: agencySelect }, category: { select: categorySelect } } }),
+      prisma.service.count({ where }),
     ])
 
     return {
@@ -225,6 +274,7 @@ export const serviceService = {
         requirements: (data.requirements && data.requirements.length > 0 ? data.requirements : null) as any,
         isActive: true,
         isFeatured: false,
+        ...stayData(data),
       },
       include: {
         agency: { select: agencySelect },
@@ -290,6 +340,7 @@ export const serviceService = {
           requirements: (data.requirements.length > 0 ? data.requirements : null) as any,
         }),
         ...(data.isActive !== undefined && { isActive: data.isActive }),
+        ...stayData(data),
       },
       include: {
         agency: { select: agencySelect },
@@ -382,5 +433,56 @@ export const serviceService = {
     })
 
     return updated
+  },
+
+  /** Unavailable ranges (bookings + host blocks) for a public availability calendar. */
+  async getAvailability(id: number, from: Date, to: Date) {
+    const service = await prisma.service.findFirst({
+      where: { id, isActive: true, deletedAt: null },
+      select: { id: true, minNights: true, maxNights: true, propertyType: true },
+    })
+    if (!service) return null
+    const unavailable = await getUnavailableRanges(id, from, to)
+    return {
+      serviceId: id,
+      from: from.toISOString().slice(0, 10),
+      to: to.toISOString().slice(0, 10),
+      minNights: service.minNights,
+      maxNights: service.maxNights,
+      unavailable,
+    }
+  },
+
+  /** Ownership check for host block endpoints. */
+  async assertOwner(id: number, agencyId: number) {
+    const service = await prisma.service.findFirst({ where: { id, deletedAt: null }, select: { id: true, agencyId: true } })
+    if (!service) return 'not_found' as const
+    if (service.agencyId !== agencyId) return 'forbidden' as const
+    return 'ok' as const
+  },
+
+  async listBlocks(serviceId: number) {
+    return prisma.serviceBlock.findMany({ where: { serviceId }, orderBy: { startDate: 'asc' } })
+  },
+
+  /** Returns `{ conflict: true }` when the range overlaps an active booking. */
+  async createBlock(serviceId: number, data: { startDate: string; endDate: string; reason?: string | null }) {
+    const startDate = parseDateOnly(data.startDate)
+    const endDate = parseDateOnly(data.endDate)
+    const endExclusive = new Date(endDate.getTime() + 24 * 60 * 60 * 1000)
+    const clash = await prisma.booking.findFirst({
+      where: { serviceId, ...bookingOverlapWhere(startDate, endExclusive), status: { in: BLOCKING_STATUSES } },
+      select: { id: true },
+    })
+    if (clash) return { conflict: true as const }
+    const block = await prisma.serviceBlock.create({
+      data: { serviceId, startDate, endDate, reason: data.reason ?? null },
+    })
+    return { conflict: false as const, block }
+  },
+
+  async deleteBlock(serviceId: number, blockId: number) {
+    const res = await prisma.serviceBlock.deleteMany({ where: { id: blockId, serviceId } })
+    return res.count > 0
   },
 }

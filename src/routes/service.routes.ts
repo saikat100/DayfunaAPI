@@ -9,11 +9,15 @@ import {
   deleteService,
   toggleFeaturedService,
   toggleActiveService,
+  getServiceAvailability,
+  listServiceBlocks,
+  createServiceBlock,
+  deleteServiceBlock,
 } from '../controllers/service.controller'
 import { authenticateToken } from '../middleware/auth.middleware'
 import { requireRole } from '../middleware/role.middleware'
 import { validate } from '../middleware/validate.middleware'
-import { createServiceSchema, updateServiceSchema } from '../validators/service.validator'
+import { createServiceSchema, updateServiceSchema, createBlockSchema } from '../validators/service.validator'
 
 const router = Router()
 
@@ -30,6 +34,14 @@ router.get('/slug/:slug', getServiceBySlug)
 
 // GET /api/services/:id
 router.get('/:id', getServiceById)
+
+// GET /api/v1/services/:id/availability?from=&to=
+router.get('/:id/availability', getServiceAvailability)
+
+// ─── Host block routes (AGENCY owner) ──────────────────────────────────────────
+router.get('/:id/blocks', authenticateToken, requireRole('AGENCY'), listServiceBlocks)
+router.post('/:id/blocks', authenticateToken, requireRole('AGENCY'), validate(createBlockSchema), createServiceBlock)
+router.delete('/:id/blocks/:blockId', authenticateToken, requireRole('AGENCY'), deleteServiceBlock)
 
 // ─── Agency-Protected Routes ───────────────────────────────────────────────────
 

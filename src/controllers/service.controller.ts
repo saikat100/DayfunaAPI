@@ -1,7 +1,8 @@
 import { RequestHandler } from 'express'
 import { serviceService } from '../services/service.service'
+import { addDays, diffDays, parseDateOnly, todayUtc } from '../utils/date.util'
 import { ApiResponse } from '../utils/response.util'
-import { serviceQuerySchema } from '../validators/service.validator'
+import { availabilityQuerySchema, serviceQuerySchema } from '../validators/service.validator'
 
 // ─── Service Controller ────────────────────────────────────────────────────────
 
@@ -254,5 +255,118 @@ export const toggleActiveService: RequestHandler = async (req, res): Promise<voi
     ApiResponse.success(res, service, `Service ${status} successfully`)
   } catch (error) {
     ApiResponse.error(res, 'Failed to toggle active status', 500, error)
+  }
+}
+
+// ─── Availability & Host Blocks ────────────────────────────────────────────────
+
+/**
+ * GET /api/v1/services/:id/availability?from=YYYY-MM-DD&to=YYYY-MM-DD
+ * Public – unavailable date ranges (bookings + host blocks). Defaults: from today, 180 days.
+ */
+export const getServiceAvailability: RequestHandler = async (req, res): Promise<void> => {
+  try {
+    const id = parseInt(String(req.params.id), 10)
+    if (isNaN(id)) {
+      ApiResponse.error(res, 'Invalid service ID', 400)
+      return
+    }
+    const parsed = availabilityQuerySchema.safeParse(req.query)
+    if (!parsed.success) {
+      ApiResponse.error(res, 'Invalid query parameters', 400, parsed.error.issues)
+      return
+    }
+    const from = parsed.data.from ? parseDateOnly(parsed.data.from) : todayUtc()
+    const to = parsed.data.to ? parseDateOnly(parsed.data.to) : addDays(from, 180)
+    if (to < from) {
+      ApiResponse.error(res, '`to` must be on or after `from`', 400)
+      return
+    }
+    if (diffDays(from, to) > 800) {
+      ApiResponse.error(res, 'Date window too large (max 800 days)', 400)
+      return
+    }
+    const result = await serviceService.getAvailability(id, from, to)
+    if (!result) {
+      ApiResponse.error(res, 'Service not found', 404)
+      return
+    }
+    ApiResponse.success(res, result, 'Availability retrieved successfully')
+  } catch (error) {
+    ApiResponse.error(res, 'Failed to retrieve availability', 500, error)
+  }
+}
+
+const resolveOwnedService = async (
+  req: Parameters<RequestHandler>[0],
+  res: Parameters<RequestHandler>[1],
+): Promise<number | null> => {
+  const id = parseInt(String(req.params.id), 10)
+  if (isNaN(id)) {
+    ApiResponse.error(res, 'Invalid service ID', 400)
+    return null
+  }
+  const agencyId = req.user?.agencyId
+  if (!agencyId) {
+    ApiResponse.error(res, 'Agency profile not found for this account', 403)
+    return null
+  }
+  const owner = await serviceService.assertOwner(id, agencyId)
+  if (owner === 'not_found') {
+    ApiResponse.error(res, 'Service not found', 404)
+    return null
+  }
+  if (owner === 'forbidden') {
+    ApiResponse.error(res, 'You do not have permission to manage this service', 403)
+    return null
+  }
+  return id
+}
+
+/** GET /api/v1/services/:id/blocks – host only. */
+export const listServiceBlocks: RequestHandler = async (req, res): Promise<void> => {
+  try {
+    const id = await resolveOwnedService(req, res)
+    if (id === null) return
+    ApiResponse.success(res, await serviceService.listBlocks(id), 'Blocks retrieved successfully')
+  } catch (error) {
+    ApiResponse.error(res, 'Failed to retrieve blocks', 500, error)
+  }
+}
+
+/** POST /api/v1/services/:id/blocks – host only. */
+export const createServiceBlock: RequestHandler = async (req, res): Promise<void> => {
+  try {
+    const id = await resolveOwnedService(req, res)
+    if (id === null) return
+    const result = await serviceService.createBlock(id, req.body)
+    if (result.conflict) {
+      ApiResponse.error(res, 'These dates overlap an existing booking', 409)
+      return
+    }
+    ApiResponse.success(res, result.block, 'Dates blocked successfully', 201)
+  } catch (error) {
+    ApiResponse.error(res, 'Failed to create block', 500, error)
+  }
+}
+
+/** DELETE /api/v1/services/:id/blocks/:blockId – host only. */
+export const deleteServiceBlock: RequestHandler = async (req, res): Promise<void> => {
+  try {
+    const id = await resolveOwnedService(req, res)
+    if (id === null) return
+    const blockId = parseInt(String(req.params.blockId), 10)
+    if (isNaN(blockId)) {
+      ApiResponse.error(res, 'Invalid block ID', 400)
+      return
+    }
+    const ok = await serviceService.deleteBlock(id, blockId)
+    if (!ok) {
+      ApiResponse.error(res, 'Block not found', 404)
+      return
+    }
+    ApiResponse.success(res, null, 'Block removed successfully')
+  } catch (error) {
+    ApiResponse.error(res, 'Failed to delete block', 500, error)
   }
 }

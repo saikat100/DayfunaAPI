@@ -25,7 +25,7 @@ Target service categories (seeded in `DayfunaBackend/prisma/seed.ts`):
 
 Sister business: **GlobeAdmit** (study-abroad services: visa, university application, legal, translation, immigration, health insurance). It is a separate set of repos (`GlobeAdmit*`) with its own database. Those categories no longer belong in Dayfuna.
 
-> Status: the local `dayfunaDB` still contains the original 8 mixed categories and their services/bookings. Clean-up is pending (see below). The stay-specific booking model (check-in/out dates, guests, nightly price, amenities, location) is not implemented yet — services currently use the generic `price` / `priceType` model.
+> Status: the stay model is implemented (migration `add_stay_model`): services carry property type, location, capacity, amenities, stay rules and cancellation policy; bookings carry check-in/out dates, guests, nights and a price breakdown; hosts can block dates. Existing non-stay services keep working unchanged (all new columns are nullable or defaulted). The local `dayfunaDB` can be filled with a large demo dataset via `npm run seed:demo -- --yes` (see "Demo data" below).
 
 ## Stack
 
@@ -41,6 +41,8 @@ Node.js, Express 5, TypeScript 6 (CommonJS output to `dist/`), Prisma 5 + MySQL,
 | `npm run prisma:migrate` | Create + apply migration (dev, interactive) |
 | `npm run prisma:migrate:deploy` | Apply migrations non-interactively (prod/CI) |
 | `npm run prisma:studio` | DB GUI |
+| `npm run prisma:seed` | Idempotent upsert of the 4 categories (`prisma/seed.ts`, committed) |
+| `npm run seed:demo -- --yes` | LOCAL ONLY: wipes every table and loads large demo data (`prisma/seed.demo.ts`, gitignored; refuses non-local hosts) |
 
 There is no test suite and no lint script.
 
@@ -49,7 +51,7 @@ There is no test suite and no lint script.
 ```
 prisma/
   schema.prisma          # source of truth for the data model
-  migrations/            # init, add_password_reset
+  migrations/            # init, add_password_reset, add_stay_model
 src/
   index.ts               # server bootstrap
   app.ts                 # Express app: helmet, cors, body parsers, sanitize, morgan, rate limit, /api/health, /api/v1 router, 404, error handler
@@ -83,9 +85,9 @@ Health check: `GET /api/health`.
 | `/auth` | register, login, refresh, logout, me, forgot-password, reset-password (auth endpoints rate-limited) |
 | `/users` | own profile and dashboard |
 | `/agencies` | public list + `/:slug`; AGENCY: `/dashboard`, `/bookings`, `PUT /:id`; ADMIN: `POST /:id/verify` (`/dashboard` and `/bookings` are declared before `/:slug` on purpose) |
-| `/services` | public list/detail, agency CRUD, admin featured/active toggles |
+| `/services` | public list/detail, agency CRUD, admin featured/active toggles. List filters: `categoryId`, `agencyId`, `search` (title/city/area), `city`, `area`, `propertyType`, `minGuests`, `bedrooms`, `amenities` (comma list, all must match), `minPrice`, `maxPrice`, `isFeatured`, `checkIn`+`checkOut` (excludes services with a booking/block in that range), `sortBy` (`price`/`rating`/`createdAt`). `GET /:id/availability?from=&to=` (public) returns `unavailable` ranges; AGENCY owner: `GET/POST /:id/blocks`, `DELETE /:id/blocks/:blockId` |
 | `/categories` | public list/detail, admin CRUD |
-| `/bookings` | USER creates; list is role-scoped (own / agency's / all); `PATCH /:id/status` |
+| `/bookings` | USER creates (stay rules below); list is role-scoped (own / agency's / all); `PATCH /:id/status` |
 | `/payments` | USER: `GET /my`, `POST /bookings/:bookingId`; all roles: `GET /bookings/:bookingId` |
 | `/reviews` | public list per service/agency, create, agency reply |
 | `/notifications` | own notifications, unread count, mark read |
@@ -99,17 +101,29 @@ Note: comments inside route files say `/api/auth`, `/api/chat` etc.; the real mo
 
 ## Data model (Prisma, MySQL)
 
-Tables: `users`, `agencies` (1:1 with an AGENCY user), `service_categories`, `services`, `bookings`, `payments` (1:1 booking), `booking_documents`, `chats` (1:1 booking) + `messages`, `reviews` (1:1 booking), `notifications`, `support_tickets` + `ticket_replies`, `blogs`, `banners`, `commissions` (1:1 booking), `settings` (key/value).
+Tables: `service_blocks` (host-blocked date ranges), `users`, `agencies` (1:1 with an AGENCY user), `service_categories`, `services`, `bookings`, `payments` (1:1 booking), `booking_documents`, `chats` (1:1 booking) + `messages`, `reviews` (1:1 booking), `notifications`, `support_tickets` + `ticket_replies`, `blogs`, `banners`, `commissions` (1:1 booking), `settings` (key/value).
 
 Key enums:
 - `BookingStatus`: PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, REFUNDED
 - `BookingPriority`: LOW, NORMAL, HIGH, URGENT
 - `PaymentMethod`: CARD, BANK_TRANSFER, CASH, ONLINE · `PaymentStatus`: PENDING, COMPLETED, FAILED, REFUNDED
-- `PriceType`: FIXED, HOURLY, CUSTOM
+- `PriceType`: FIXED, HOURLY, CUSTOM, PER_NIGHT, PER_PERSON · `PropertyType`: APARTMENT, HOUSE, HOTEL_ROOM, TRAVEL_PACKAGE · `CancellationPolicy`: FLEXIBLE, MODERATE, STRICT
 - `BlogStatus`: DRAFT, PUBLISHED, ARCHIVED · `BannerPosition`: HOME_HERO, HOME_MID, SERVICES_TOP
 - `CommissionStatus`: PENDING, PAID
 
 Conventions: integer autoincrement ids; `slug` on agencies/services/categories/blogs; soft delete via `deletedAt` on users, agencies, services, blogs; denormalized counters (`rating`, `totalReviews`, `totalBookings`) on agencies and services; bookings get a unique `bookingNumber`.
+
+## Stay model
+
+- `Service` stay fields (all nullable/defaulted): `propertyType`, `address`, `city`, `area`, `country` (default Bangladesh), `latitude`, `longitude`, `maxGuests`, `bedrooms`, `beds`, `bathrooms`, `amenities` (JSON array of string keys, e.g. `wifi`, `ac`, `kitchen`, `parking`, `generator`, `lift`, `balcony`, `pool`, `breakfast`), `checkInTime`/`checkOutTime` (`"HH:mm"`), `minNights` (default 1), `maxNights`, `cleaningFee` (default 0), `houseRules`, `cancellationPolicy` (default MODERATE). Indexes on `city` and `propertyType`. An individual host is an AGENCY whose agency name is their own name (no extra role).
+- `Booking` stay fields: `checkIn`, `checkOut` (DATE, checkOut is the exclusive departure day), `guests`, `nights`, `nightlyRate`, `cleaningFee`. They are returned wherever bookings are returned.
+- `ServiceBlock` (`service_blocks`): `serviceId`, `startDate`, `endDate` (inclusive nights), `reason`.
+- `POST /bookings` for APARTMENT / HOUSE / HOTEL_ROOM requires `checkIn`, `checkOut`, `guests` (`YYYY-MM-DD`). Rules: checkIn >= today (UTC), checkOut > checkIn, nights between `minNights` and `maxNights`, guests <= `maxGuests`. `totalAmount = nights x price + cleaningFee`. The overlap check runs inside a transaction that locks the service row; overlap with a PENDING/CONFIRMED/IN_PROGRESS booking or a block returns 409. A guest may check in on another guest's checkout day. TRAVEL_PACKAGE and legacy services behave as before (`guests` optional; PER_PERSON price x guests when guests is sent).
+- Host block creation returns 409 if the range overlaps an active booking.
+
+## Demo data (local only)
+
+`prisma/seed.demo.ts` is gitignored. `npm run seed:demo -- --yes` truncates every table (not `_prisma_migrations`) in the database from `DATABASE_URL` and re-inserts a deterministic, Bangladesh-centred dataset (~45 hosts/agencies, ~220 services, ~370 users, ~950 bookings with payments/commissions/reviews, chats, notifications, tickets, blogs, banners). All demo accounts share one password documented in the header of that file. It refuses non-local hosts unless `--allow-remote` is passed. `prisma/seed.ts` remains the small committed, idempotent category seed.
 
 ## Environment
 

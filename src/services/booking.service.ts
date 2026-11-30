@@ -1,6 +1,8 @@
-import { BookingStatus, Prisma } from '@prisma/client'
+import { BookingStatus, Prisma, PropertyType } from '@prisma/client'
 import { prisma } from '../config/database'
 import { generateBookingNumber } from '../utils/booking.util'
+import { diffDays, parseDateOnly, todayUtc } from '../utils/date.util'
+import { hasConflict } from './availability.service'
 import { getPaginationParams, buildPaginatedMeta } from '../utils/pagination.util'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -9,7 +11,14 @@ export interface CreateBookingData {
   serviceId: number
   notes?: string
   scheduledDate?: string | Date
+  /** YYYY-MM-DD, required for stay services */
+  checkIn?: string
+  /** YYYY-MM-DD (exclusive checkout day), required for stay services */
+  checkOut?: string
+  guests?: number
 }
+
+const STAY_TYPES: PropertyType[] = [PropertyType.APARTMENT, PropertyType.HOUSE, PropertyType.HOTEL_ROOM]
 
 export interface UpdateBookingStatusData {
   status: BookingStatus
@@ -39,6 +48,12 @@ const bookingIncludes = {
       price: true,
       priceType: true,
       currency: true,
+      propertyType: true,
+      city: true,
+      area: true,
+      address: true,
+      checkInTime: true,
+      checkOutTime: true,
     },
   },
   agency: {
@@ -88,7 +103,14 @@ export class BookingService {
         id: true,
         agencyId: true,
         price: true,
+        priceType: true,
+        currency: true,
         title: true,
+        propertyType: true,
+        minNights: true,
+        maxNights: true,
+        maxGuests: true,
+        cleaningFee: true,
       },
     })
 
@@ -96,35 +118,98 @@ export class BookingService {
       throw Object.assign(new Error('Service not found or is inactive'), { statusCode: 404 })
     }
 
-    const bookingNumber = generateBookingNumber()
-    const totalAmount = service.price
-    const commissionAmount = new Prisma.Decimal(totalAmount.toNumber() * COMMISSION_RATE)
+    const isStay = service.propertyType !== null && STAY_TYPES.includes(service.propertyType)
 
-    const booking = await prisma.booking.create({
-      data: {
-        bookingNumber,
-        userId,
-        serviceId: data.serviceId,
-        agencyId: service.agencyId,
-        totalAmount,
-        notes: data.notes ?? null,
-        scheduledDate: data.scheduledDate ? new Date(data.scheduledDate) : null,
-        status: BookingStatus.PENDING,
-        commission: {
-          create: {
-            agencyId: service.agencyId,
-            amount: commissionAmount,
-            rate: COMMISSION_RATE,
+    let totalAmount: Prisma.Decimal = service.price
+    let stay: {
+      checkIn: Date
+      checkOut: Date
+      nights: number
+      nightlyRate: Prisma.Decimal
+      cleaningFee: Prisma.Decimal
+    } | null = null
+
+    if (isStay) {
+      if (!data.checkIn || !data.checkOut || !data.guests) {
+        throw Object.assign(new Error('checkIn, checkOut and guests are required for this property'), { statusCode: 422 })
+      }
+      const checkIn = parseDateOnly(data.checkIn)
+      const checkOut = parseDateOnly(data.checkOut)
+      if (isNaN(checkIn.getTime()) || isNaN(checkOut.getTime())) {
+        throw Object.assign(new Error('Invalid checkIn/checkOut date'), { statusCode: 422 })
+      }
+      if (checkIn < todayUtc()) {
+        throw Object.assign(new Error('checkIn cannot be in the past'), { statusCode: 422 })
+      }
+      if (checkOut <= checkIn) {
+        throw Object.assign(new Error('checkOut must be after checkIn'), { statusCode: 422 })
+      }
+      const nights = diffDays(checkIn, checkOut)
+      if (nights < service.minNights) {
+        throw Object.assign(new Error(`Minimum stay is ${service.minNights} night(s)`), { statusCode: 422 })
+      }
+      if (service.maxNights !== null && nights > service.maxNights) {
+        throw Object.assign(new Error(`Maximum stay is ${service.maxNights} night(s)`), { statusCode: 422 })
+      }
+      if (service.maxGuests !== null && data.guests > service.maxGuests) {
+        throw Object.assign(new Error(`This property accommodates at most ${service.maxGuests} guest(s)`), { statusCode: 422 })
+      }
+
+      const nightlyRate = service.price
+      const cleaningFee = service.cleaningFee
+      totalAmount = nightlyRate.mul(nights).add(cleaningFee)
+      stay = { checkIn, checkOut, nights, nightlyRate, cleaningFee }
+    } else if (data.guests && service.priceType === 'PER_PERSON') {
+      totalAmount = service.price.mul(data.guests)
+    }
+
+    const commissionAmount = new Prisma.Decimal(totalAmount.toNumber() * COMMISSION_RATE).toDecimalPlaces(2)
+
+    const booking = await prisma.$transaction(async (tx) => {
+      if (stay) {
+        // Serialise concurrent bookings for the same service, then re-check overlap.
+        await tx.$queryRaw`SELECT id FROM services WHERE id = ${service.id} FOR UPDATE`
+        if (await hasConflict(tx, service.id, stay.checkIn, stay.checkOut)) {
+          throw Object.assign(new Error('These dates are no longer available'), { statusCode: 409 })
+        }
+      }
+
+      const created = await tx.booking.create({
+        data: {
+          bookingNumber: generateBookingNumber(),
+          userId,
+          serviceId: data.serviceId,
+          agencyId: service.agencyId,
+          totalAmount,
+          currency: service.currency,
+          notes: data.notes ?? null,
+          scheduledDate: stay ? stay.checkIn : data.scheduledDate ? new Date(data.scheduledDate) : null,
+          status: BookingStatus.PENDING,
+          guests: data.guests ?? null,
+          ...(stay && {
+            checkIn: stay.checkIn,
+            checkOut: stay.checkOut,
+            nights: stay.nights,
+            nightlyRate: stay.nightlyRate,
+            cleaningFee: stay.cleaningFee,
+          }),
+          commission: {
+            create: {
+              agencyId: service.agencyId,
+              amount: commissionAmount,
+              rate: COMMISSION_RATE,
+            },
           },
         },
-      },
-      include: bookingIncludes,
-    })
+        include: bookingIncludes,
+      })
 
-    // Increment agency totalBookings
-    await prisma.agency.update({
-      where: { id: service.agencyId },
-      data: { totalBookings: { increment: 1 } },
+      await tx.agency.update({
+        where: { id: service.agencyId },
+        data: { totalBookings: { increment: 1 } },
+      })
+
+      return created
     })
 
     return booking
