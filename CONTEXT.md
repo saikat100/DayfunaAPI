@@ -12,6 +12,21 @@ This is one of three separate repos (each with its own git):
 
 Both clients consume this API. Production: `https://dayfuna.com/api/v1`.
 
+## Business
+
+**Dayfuna** is an **Airbnb-style marketplace for stays and travel**: clients (USER) book apartments, houses, hotels and travel packages from verified hosts/agencies (AGENCY); admins (ADMIN) run the platform. Domain: dayfuna.com.
+
+Target service categories (seeded in `DayfunaBackend/prisma/seed.ts`):
+
+1. Apartment Rental
+2. House Rental
+3. Hotel Booking
+4. Travel Packages
+
+Sister business: **GlobeAdmit** (study-abroad services: visa, university application, legal, translation, immigration, health insurance). It is a separate set of repos (`GlobeAdmit*`) with its own database. Those categories no longer belong in Dayfuna.
+
+> Status: the local `dayfunaDB` still contains the original 8 mixed categories and their services/bookings. Clean-up is pending (see below). The stay-specific booking model (check-in/out dates, guests, nightly price, amenities, location) is not implemented yet — services currently use the generic `price` / `priceType` model.
+
 ## Stack
 
 Node.js, Express 5, TypeScript 6 (CommonJS output to `dist/`), Prisma 5 + MySQL, Zod validation, JWT (access + refresh) with bcryptjs, Multer + ImgBB for uploads, Nodemailer (SMTP), Helmet / CORS / express-rate-limit / xss, Winston + Morgan logging.
