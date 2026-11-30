@@ -1,6 +1,6 @@
 # DayfunaBackend — Context
 
-REST API for **Dayfuna**, a multi-vendor service marketplace where clients (USER) book services (visa processing, apartment rentals, university applications, legal support, etc.) offered by verified agencies (AGENCY), managed by platform admins (ADMIN).
+REST API for **Dayfuna**, an Airbnb-style marketplace for stays and travel in Bangladesh, where guests (USER) book listings offered by verified hosts and agencies (AGENCY), managed by platform admins (ADMIN).
 
 This is one of three separate repos (each with its own git):
 
@@ -14,7 +14,7 @@ Both clients consume this API. Production: `https://dayfuna.com/api/v1`.
 
 ## Business
 
-**Dayfuna** is an **Airbnb-style marketplace for stays and travel**: clients (USER) book apartments, houses, hotels and travel packages from verified hosts/agencies (AGENCY); admins (ADMIN) run the platform. Domain: dayfuna.com.
+**Dayfuna** is an **Airbnb-style marketplace for stays and travel**: guests (USER) book apartments, houses, hotels and travel packages from verified hosts/agencies (AGENCY); admins (ADMIN) run the platform. Domain: dayfuna.com.
 
 Target service categories (seeded in `DayfunaBackend/prisma/seed.ts`):
 
@@ -23,7 +23,7 @@ Target service categories (seeded in `DayfunaBackend/prisma/seed.ts`):
 3. Hotel Booking
 4. Travel Packages
 
-Sister business: **GlobeAdmit** (study-abroad services: visa, university application, legal, translation, immigration, health insurance). It is a separate set of repos (`GlobeAdmit*`) with its own database. Those categories no longer belong in Dayfuna.
+Sister business: **GlobeAdmit** (study-abroad services: visa, university application, legal, translation, immigration, health insurance). It is a separate set of repos (`GlobeAdmit*`) with its own database. None of that belongs in Dayfuna.
 
 > Status: the stay model is implemented (migration `add_stay_model`): services carry property type, location, capacity, amenities, stay rules and cancellation policy; bookings carry check-in/out dates, guests, nights and a price breakdown; hosts can block dates. Existing non-stay services keep working unchanged (all new columns are nullable or defaulted). The local `dayfunaDB` can be filled with a large demo dataset via `npm run seed:demo -- --yes` (see "Demo data" below).
 
@@ -42,9 +42,9 @@ Node.js, Express 5, TypeScript 6 (CommonJS output to `dist/`), Prisma 5 + MySQL,
 | `npm run prisma:migrate:deploy` | Apply migrations non-interactively (prod/CI) |
 | `npm run prisma:studio` | DB GUI |
 | `npm run prisma:seed` | Idempotent upsert of the 4 categories (`prisma/seed.ts`, committed) |
-| `npm run seed:demo -- --yes` | LOCAL ONLY: wipes every table and loads large demo data (`prisma/seed.demo.ts`, gitignored; refuses non-local hosts) |
+| `npm run seed:demo -- --yes` | LOCAL ONLY: wipes every table and loads large demo data (`prisma/seed.demo.ts`; refuses non-local hosts) |
 
-There is no test suite and no lint script.
+There is no test suite and no lint script. Dead-code policy: run `npx tsc --noEmit --noUnusedLocals --noUnusedParameters` and `npx -y knip`, then verify each finding by grep before deleting (never remove route-backing controllers/services, Prisma files or seeds).
 
 ## Layout
 
@@ -127,7 +127,7 @@ Conventions: integer autoincrement ids; `slug` on agencies/services/categories/b
 
 ## Environment
 
-Copy `.env.example` → `.env`. Variables: `PORT` (default 5000, README uses 8000), `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN`, `IMAGEBB_API_KEY` (uploads fall back to placeholders when empty), `CLIENT_URL` (CORS origin + reset-link base), `BCRYPT_ROUNDS` (12), `EMAIL_HOST/PORT/USER/PASSWORD/FROM`.
+Copy `.env.example` → `.env`. Variables: `PORT` (default 5000; local dev uses 8000), `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN`, `IMAGEBB_API_KEY` (uploads fall back to placeholders when empty), `CLIENT_URL` (CORS origin + reset-link base), `BCRYPT_ROUNDS` (12), `EMAIL_HOST/PORT/USER/PASSWORD/FROM`.
 
 `.env` and `.env.production` hold real secrets — never commit or paste them.
 CORS allows only `CLIENT_URL` (single origin) with credentials. In production `trust proxy` is set to 1.
@@ -141,3 +141,31 @@ Push to `main` → `.github/workflows/deploy.yml` SSHes to the server and runs `
 - Frontend/mobile type unions are wider than the Prisma enums in places (e.g. frontend has `REJECTED`, `PAID`, `MOBILE_BANKING`); the DB only accepts the values above.
 - Databases that predate migrations need `npx prisma migrate resolve --applied <migration>` once.
 - Git identity for commits/pushes is `saikat100` — no Claude attribution.
+
+## Brand & copy guide
+
+**What Dayfuna is.** Dayfuna (dayfuna.com) is an Airbnb-style marketplace for stays and travel in Bangladesh. Guests book apartments, houses, hotel rooms and travel packages from verified hosts and agencies; admins run the platform.
+
+- Tagline: "Stays and trips, booked with verified hosts."
+- Web hero heading: "Find your next stay or trip"
+- Meta description: "Book apartments, houses, hotels and travel packages from verified hosts and agencies in Bangladesh."
+- Tone: plain, warm, specific. Sentence case. Errors name the problem and the recovery ("These dates are no longer available. Choose different dates"). No invented claims, statistics or awards.
+
+| Use this | Never use that (in user-facing copy) |
+|---|---|
+| listing | service (internal API/DB name `service` stays) |
+| host (individual hosts are an AGENCY with their own name) | agency/vendor in guest-facing text |
+| guest | client, customer, student, applicant |
+| stay, trip, booking request | application, case, consultation |
+| check-in / check-out, per night | scheduled date, hourly |
+| Study-abroad words (visa, university, admission, legal support, translation, immigration, insurance, SOP, scholarship, IELTS) | belong to GlobeAdmit only |
+
+Categories (seeded): Apartment Rental, House Rental, Hotel Booking, Travel Packages.
+
+Roles in UI: USER = Guest, AGENCY = Host/Agency, ADMIN = Admin.
+
+Exists: date-range booking with availability, guest count, nightly price plus cleaning fee, amenities, house rules, cancellation policy, host-blocked dates, host confirms each request, reviews, per-booking chat, documents, notifications.
+Does not exist: instant book, online payment gateway, map tiles, automated refunds. Never promise these in copy.
+
+Where copy lives: `src/utils/mailer.util.ts` (reset email), `prisma/seed.ts` (category names/descriptions), `src/services/*.ts` and `src/controllers/*.ts` (error messages that reach users), `src/validators/*.ts` (validation messages), README.md.
+

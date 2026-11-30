@@ -21,7 +21,7 @@ const hashResetToken = (token: string): string =>
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 // Mirror of the Prisma-generated User model (all scalar fields)
-export interface UserRecord {
+interface UserRecord {
   id: number
   name: string
   email: string
@@ -41,7 +41,7 @@ export interface UserRecord {
 }
 
 // Mirror of the Prisma-generated Agency model
-export interface AgencyRecord {
+interface AgencyRecord {
   id: number
   userId: number
   name: string

@@ -1,6 +1,6 @@
 # DayfunaAPI
 
-Express + Prisma + MySQL REST API for [Dayfuna](https://github.com/saikat100/Dayfuna-new) — a multi-vendor service marketplace connecting clients with verified agencies for visa processing, apartment rentals, university applications, legal support, and more.
+Express + Prisma + MySQL REST API for [Dayfuna](https://github.com/saikat100/Dayfuna-new) — an Airbnb-style marketplace for stays and travel in Bangladesh. Guests book apartments, houses, hotel rooms and travel packages from verified hosts and agencies.
 
 The frontend lives in a separate repository: [saikat100/Dayfuna-new](https://github.com/saikat100/Dayfuna-new).
 
@@ -115,6 +115,8 @@ npm run dev
 | `npm run prisma:migrate` | Create & apply a migration (development only) |
 | `npm run prisma:migrate:deploy` | Apply pending migrations non-interactively (use in production/CI) |
 | `npm run prisma:studio` | Open Prisma Studio GUI |
+| `npm run prisma:seed` | Upsert the four listing categories |
+| `npm run seed:demo -- --yes` | Local only: wipe all tables and load demo data |
 
 ---
 
@@ -126,8 +128,8 @@ All routes are mounted under `/api/v1`. Roles: `USER`, `AGENCY`, `ADMIN`.
 |---|---|---|
 | Auth | `/auth` | Register, login, refresh, logout, current user, forgot/reset password |
 | Users | `/users` | Own profile & dashboard |
-| Agencies | `/agencies` | Public listing/detail, agency dashboard & bookings, admin verify |
-| Services | `/services` | Public listing/detail (stay filters: `city`, `area`, `propertyType`, `minGuests`, `bedrooms`, `amenities`, `minPrice`/`maxPrice`, `checkIn`+`checkOut`), `GET /:id/availability?from=&to=`, host date blocks `GET/POST /:id/blocks`, `DELETE /:id/blocks/:blockId`, agency CRUD, admin featured/active toggles |
+| Hosts (agencies) | `/agencies` | Public listing/detail, agency dashboard & bookings, admin verify |
+| Listings (services) | `/services` | Public listing/detail (stay filters: `city`, `area`, `propertyType`, `minGuests`, `bedrooms`, `amenities`, `minPrice`/`maxPrice`, `checkIn`+`checkOut`), `GET /:id/availability?from=&to=`, host date blocks `GET/POST /:id/blocks`, `DELETE /:id/blocks/:blockId`, agency CRUD, admin featured/active toggles |
 | Categories | `/categories` | Public listing/detail, admin CRUD |
 | Bookings | `/bookings` | Create (stays require `checkIn`, `checkOut`, `guests`; overlapping dates return 409), role-scoped listing (own / agency's / all), status updates |
 | Payments | `/payments` | Create & retrieve payments for a booking |

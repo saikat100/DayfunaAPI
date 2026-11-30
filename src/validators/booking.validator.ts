@@ -20,14 +20,14 @@ export const createBookingSchema = z.object({
   // Stay fields (required by the service layer for APARTMENT / HOUSE / HOTEL_ROOM services)
   checkIn: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'checkIn must be YYYY-MM-DD')
-    .refine((v) => !isNaN(Date.parse(v)), 'checkIn must be a valid date')
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Check-in must be YYYY-MM-DD')
+    .refine((v) => !isNaN(Date.parse(v)), 'Check-in must be a valid date')
     .optional(),
 
   checkOut: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'checkOut must be YYYY-MM-DD')
-    .refine((v) => !isNaN(Date.parse(v)), 'checkOut must be a valid date')
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Check-out must be YYYY-MM-DD')
+    .refine((v) => !isNaN(Date.parse(v)), 'Check-out must be a valid date')
     .optional(),
 
   guests: z
@@ -38,7 +38,6 @@ export const createBookingSchema = z.object({
     .optional(),
 })
 
-export type CreateBookingInput = z.infer<typeof createBookingSchema>
 
 // ─── Update Booking Status Schema ─────────────────────────────────────────────
 
@@ -53,4 +52,3 @@ export const updateStatusSchema = z.object({
     .optional(),
 })
 
-export type UpdateStatusInput = z.infer<typeof updateStatusSchema>

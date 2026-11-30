@@ -20,25 +20,25 @@ import {
 
 const router = Router()
 
-// POST /api/auth/register
+// POST /api/v1/auth/register
 router.post('/register', authLimiter, validate(registerSchema), register)
 
-// POST /api/auth/login
+// POST /api/v1/auth/login
 router.post('/login', authLimiter, validate(loginSchema), login)
 
-// POST /api/auth/refresh
+// POST /api/v1/auth/refresh
 router.post('/refresh', refresh)
 
-// POST /api/auth/forgot-password
+// POST /api/v1/auth/forgot-password
 router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), forgotPassword)
 
-// POST /api/auth/reset-password
+// POST /api/v1/auth/reset-password
 router.post('/reset-password', authLimiter, validate(resetPasswordSchema), resetPassword)
 
-// POST /api/auth/logout
+// POST /api/v1/auth/logout
 router.post('/logout', authenticateToken, logout)
 
-// GET /api/auth/me
+// GET /api/v1/auth/me
 router.get('/me', authenticateToken, getMe)
 
 export default router

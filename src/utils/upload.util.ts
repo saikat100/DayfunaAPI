@@ -33,7 +33,7 @@ export async function uploadToImageBB(
   })
 
   if (!response.data.success) {
-    throw new Error('ImageBB upload failed')
+    throw new Error('Image upload failed. Try again')
   }
 
   return response.data.data.url

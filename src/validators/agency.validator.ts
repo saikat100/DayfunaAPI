@@ -47,4 +47,3 @@ export const updateAgencySchema = z
   })
   .strict()
 
-export type UpdateAgencyInput = z.infer<typeof updateAgencySchema>

@@ -29,7 +29,7 @@ export const getReviewsByService: RequestHandler = async (req, res): Promise<voi
   try {
     const serviceId = parseInt(String(req.params.serviceId), 10)
     if (isNaN(serviceId)) {
-      ApiResponse.error(res, 'Invalid service ID', 400)
+      ApiResponse.error(res, 'Invalid listing ID', 400)
       return
     }
 
@@ -61,7 +61,7 @@ export const getReviewsByAgency: RequestHandler = async (req, res): Promise<void
   try {
     const agencyId = parseInt(String(req.params.agencyId), 10)
     if (isNaN(agencyId)) {
-      ApiResponse.error(res, 'Invalid agency ID', 400)
+      ApiResponse.error(res, 'Invalid host ID', 400)
       return
     }
 

@@ -23,16 +23,16 @@ const router = Router()
 
 // ─── Public Routes ─────────────────────────────────────────────────────────────
 
-// GET /api/services
+// GET /api/v1/services
 router.get('/', getAllServices)
 
-// GET /api/services/featured  (must appear before /:id to avoid capture)
+// GET /api/v1/services/featured  (must appear before /:id to avoid capture)
 router.get('/featured', getFeaturedServices)
 
-// GET /api/services/slug/:slug
+// GET /api/v1/services/slug/:slug
 router.get('/slug/:slug', getServiceBySlug)
 
-// GET /api/services/:id
+// GET /api/v1/services/:id
 router.get('/:id', getServiceById)
 
 // GET /api/v1/services/:id/availability?from=&to=
@@ -45,7 +45,7 @@ router.delete('/:id/blocks/:blockId', authenticateToken, requireRole('AGENCY'), 
 
 // ─── Agency-Protected Routes ───────────────────────────────────────────────────
 
-// POST /api/services
+// POST /api/v1/services
 router.post(
   '/',
   authenticateToken,
@@ -54,7 +54,7 @@ router.post(
   createService,
 )
 
-// PATCH /api/services/:id
+// PATCH /api/v1/services/:id
 router.patch(
   '/:id',
   authenticateToken,
@@ -65,7 +65,7 @@ router.patch(
 
 // ─── Agency or Admin Routes ────────────────────────────────────────────────────
 
-// DELETE /api/services/:id  (agency deletes own; admin deletes any)
+// DELETE /api/v1/services/:id  (agency deletes own; admin deletes any)
 router.delete(
   '/:id',
   authenticateToken,
@@ -75,7 +75,7 @@ router.delete(
 
 // ─── Admin-Only Routes ─────────────────────────────────────────────────────────
 
-// PATCH /api/services/:id/featured
+// PATCH /api/v1/services/:id/featured
 router.patch(
   '/:id/featured',
   authenticateToken,
@@ -83,7 +83,7 @@ router.patch(
   toggleFeaturedService,
 )
 
-// PATCH /api/services/:id/active
+// PATCH /api/v1/services/:id/active
 router.patch(
   '/:id/active',
   authenticateToken,

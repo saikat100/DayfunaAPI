@@ -7,7 +7,7 @@ import { getPaginationParams, buildPaginatedMeta } from '../utils/pagination.uti
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface CreateBookingData {
+interface CreateBookingData {
   serviceId: number
   notes?: string
   scheduledDate?: string | Date
@@ -20,12 +20,12 @@ export interface CreateBookingData {
 
 const STAY_TYPES: PropertyType[] = [PropertyType.APARTMENT, PropertyType.HOUSE, PropertyType.HOTEL_ROOM]
 
-export interface UpdateBookingStatusData {
+interface UpdateBookingStatusData {
   status: BookingStatus
   cancellationReason?: string
 }
 
-export interface GetBookingsParams {
+interface GetBookingsParams {
   page?: number
   limit?: number
   status?: BookingStatus
@@ -91,7 +91,7 @@ const bookingIncludes = {
 
 // ─── Booking Service ──────────────────────────────────────────────────────────
 
-export class BookingService {
+class BookingService {
   /**
    * Create a new booking for a user.
    * Also creates a Commission record at 10% of totalAmount.
@@ -115,7 +115,7 @@ export class BookingService {
     })
 
     if (!service) {
-      throw Object.assign(new Error('Service not found or is inactive'), { statusCode: 404 })
+      throw Object.assign(new Error('Listing not found or no longer available'), { statusCode: 404 })
     }
 
     const isStay = service.propertyType !== null && STAY_TYPES.includes(service.propertyType)
@@ -131,18 +131,18 @@ export class BookingService {
 
     if (isStay) {
       if (!data.checkIn || !data.checkOut || !data.guests) {
-        throw Object.assign(new Error('checkIn, checkOut and guests are required for this property'), { statusCode: 422 })
+        throw Object.assign(new Error('Check-in date, check-out date and guest count are required for this listing'), { statusCode: 422 })
       }
       const checkIn = parseDateOnly(data.checkIn)
       const checkOut = parseDateOnly(data.checkOut)
       if (isNaN(checkIn.getTime()) || isNaN(checkOut.getTime())) {
-        throw Object.assign(new Error('Invalid checkIn/checkOut date'), { statusCode: 422 })
+        throw Object.assign(new Error('Enter valid check-in and check-out dates'), { statusCode: 422 })
       }
       if (checkIn < todayUtc()) {
-        throw Object.assign(new Error('checkIn cannot be in the past'), { statusCode: 422 })
+        throw Object.assign(new Error('Check-in date cannot be in the past'), { statusCode: 422 })
       }
       if (checkOut <= checkIn) {
-        throw Object.assign(new Error('checkOut must be after checkIn'), { statusCode: 422 })
+        throw Object.assign(new Error('Check-out must be after check-in'), { statusCode: 422 })
       }
       const nights = diffDays(checkIn, checkOut)
       if (nights < service.minNights) {
@@ -152,7 +152,7 @@ export class BookingService {
         throw Object.assign(new Error(`Maximum stay is ${service.maxNights} night(s)`), { statusCode: 422 })
       }
       if (service.maxGuests !== null && data.guests > service.maxGuests) {
-        throw Object.assign(new Error(`This property accommodates at most ${service.maxGuests} guest(s)`), { statusCode: 422 })
+        throw Object.assign(new Error(`This listing accommodates at most ${service.maxGuests} guest(s)`), { statusCode: 422 })
       }
 
       const nightlyRate = service.price
@@ -170,7 +170,7 @@ export class BookingService {
         // Serialise concurrent bookings for the same service, then re-check overlap.
         await tx.$queryRaw`SELECT id FROM services WHERE id = ${service.id} FOR UPDATE`
         if (await hasConflict(tx, service.id, stay.checkIn, stay.checkOut)) {
-          throw Object.assign(new Error('These dates are no longer available'), { statusCode: 409 })
+          throw Object.assign(new Error('These dates are no longer available. Choose different dates'), { statusCode: 409 })
         }
       }
 
@@ -232,7 +232,7 @@ export class BookingService {
     } else if (role === 'AGENCY') {
       const agency = await prisma.agency.findFirst({ where: { userId }, select: { id: true } })
       if (!agency) {
-        throw Object.assign(new Error('Agency profile not found'), { statusCode: 404 })
+        throw Object.assign(new Error('Host profile not found'), { statusCode: 404 })
       }
       where.agencyId = agency.id
     }
@@ -352,7 +352,7 @@ export class BookingService {
     if (role === 'AGENCY') {
       const agency = await prisma.agency.findFirst({ where: { userId: actorId }, select: { id: true } })
       if (!agency) {
-        throw Object.assign(new Error('Agency profile not found'), { statusCode: 404 })
+        throw Object.assign(new Error('Host profile not found'), { statusCode: 404 })
       }
       agencyId = agency.id
 
@@ -365,7 +365,7 @@ export class BookingService {
     switch (status) {
       case BookingStatus.CONFIRMED:
         if (role !== 'AGENCY') {
-          throw Object.assign(new Error('Only AGENCY can confirm bookings'), { statusCode: 403 })
+          throw Object.assign(new Error('Only the host can confirm a booking request'), { statusCode: 403 })
         }
         if (current !== BookingStatus.PENDING) {
           throw Object.assign(
@@ -377,7 +377,7 @@ export class BookingService {
 
       case BookingStatus.IN_PROGRESS:
         if (role !== 'AGENCY') {
-          throw Object.assign(new Error('Only AGENCY can mark bookings as IN_PROGRESS'), { statusCode: 403 })
+          throw Object.assign(new Error('Only the host can mark a stay as in progress'), { statusCode: 403 })
         }
         if (current !== BookingStatus.CONFIRMED) {
           throw Object.assign(
@@ -389,7 +389,7 @@ export class BookingService {
 
       case BookingStatus.COMPLETED:
         if (role !== 'AGENCY' && role !== 'ADMIN') {
-          throw Object.assign(new Error('Only AGENCY or ADMIN can complete bookings'), { statusCode: 403 })
+          throw Object.assign(new Error('Only the host or an admin can complete a booking'), { statusCode: 403 })
         }
         if (current !== BookingStatus.IN_PROGRESS && current !== BookingStatus.CONFIRMED) {
           throw Object.assign(
@@ -406,12 +406,12 @@ export class BookingService {
           }
           if (current !== BookingStatus.PENDING) {
             throw Object.assign(
-              new Error('Users can only cancel PENDING bookings'),
+              new Error('Guests can only cancel a request that is still pending'),
               { statusCode: 422 },
             )
           }
         } else if (role !== 'AGENCY' && role !== 'ADMIN') {
-          throw Object.assign(new Error('Insufficient permissions to cancel booking'), { statusCode: 403 })
+          throw Object.assign(new Error('You do not have permission to cancel this booking'), { statusCode: 403 })
         }
         break
 

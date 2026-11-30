@@ -4,12 +4,12 @@ import { getPaginationParams, buildPaginatedMeta } from '../utils/pagination.uti
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface CreateReviewData {
+interface CreateReviewData {
   rating: number
   comment?: string
 }
 
-export interface GetReviewsParams {
+interface GetReviewsParams {
   page?: number
   limit?: number
   sortBy?: string
@@ -30,7 +30,7 @@ const reviewWithUser = {
 
 // ─── Review Service ───────────────────────────────────────────────────────────
 
-export class ReviewService {
+class ReviewService {
   /**
    * Create a review for a completed booking.
    * - Booking must be COMPLETED.
@@ -55,7 +55,7 @@ export class ReviewService {
     }
 
     if (booking.status !== BookingStatus.COMPLETED) {
-      throw Object.assign(new Error('Reviews can only be submitted for completed bookings'), {
+      throw Object.assign(new Error('You can review a stay after it is completed'), {
         statusCode: 422,
       })
     }
@@ -150,7 +150,7 @@ export class ReviewService {
     })
 
     if (!agency) {
-      throw Object.assign(new Error('Agency profile not found'), { statusCode: 404 })
+      throw Object.assign(new Error('Host profile not found'), { statusCode: 404 })
     }
 
     const review = await prisma.review.findFirst({
@@ -158,7 +158,7 @@ export class ReviewService {
     })
 
     if (!review) {
-      throw Object.assign(new Error('Review not found or does not belong to your agency'), {
+      throw Object.assign(new Error('Review not found or does not belong to your listings'), {
         statusCode: 404,
       })
     }

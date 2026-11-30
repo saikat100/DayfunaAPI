@@ -207,8 +207,8 @@ export const serviceQuerySchema = z.object({
     .string()
     .optional()
     .transform((v) => (v ? v.split(',').map((a) => a.trim()).filter(Boolean) : undefined)),
-  checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'checkIn must be YYYY-MM-DD').optional(),
-  checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'checkOut must be YYYY-MM-DD').optional(),
+  checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Check-in must be YYYY-MM-DD').optional(),
+  checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Check-out must be YYYY-MM-DD').optional(),
 
   sortBy: z
     .enum(['price', 'rating', 'createdAt'])

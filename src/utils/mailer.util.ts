@@ -44,11 +44,11 @@ export async function sendPasswordResetEmail(
       <h2 style="color: #4338ca; margin-bottom: 8px;">Reset your password</h2>
       <p style="color: #334155; font-size: 14px; line-height: 1.6;">
         Hi ${name},<br /><br />
-        We received a request to reset the password for your Dayfuna account. Click the button below to choose a new password. This link expires in 1 hour.
+        We received a request to reset the password for your Dayfuna account. Click the button below to choose a new one. This link expires in 1 hour.
       </p>
       <div style="margin: 28px 0;">
         <a href="${resetUrl}" style="background: #4f46e5; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 10px; font-weight: 600; font-size: 14px; display: inline-block;">
-          Reset Password
+          Reset password
         </a>
       </div>
       <p style="color: #64748b; font-size: 12px; line-height: 1.6;">

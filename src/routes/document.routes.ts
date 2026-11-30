@@ -15,7 +15,7 @@ const router = Router()
 router.use(authenticateToken)
 
 /**
- * POST /api/documents/booking/:bookingId
+ * POST /api/v1/documents/booking/:bookingId
  * Upload a document for a booking.
  * Multipart/form-data: field `document` (file) + optional `name` (text).
  * Max size: 10 MB. Accepted types: PDF, DOC, DOCX, PNG, JPEG.
@@ -23,14 +23,14 @@ router.use(authenticateToken)
 router.post('/booking/:bookingId', documentUpload, uploadDocument)
 
 /**
- * GET /api/documents/booking/:bookingId
+ * GET /api/v1/documents/booking/:bookingId
  * List all documents attached to a booking.
  * Access: owner (USER), agency member (AGENCY), or admin (ADMIN).
  */
 router.get('/booking/:bookingId', getDocumentsByBooking)
 
 /**
- * DELETE /api/documents/:id
+ * DELETE /api/v1/documents/:id
  * Delete a document.
  * Access: document owner or ADMIN.
  */

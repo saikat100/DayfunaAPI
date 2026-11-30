@@ -18,7 +18,7 @@ const adminGuard = [authenticateToken, requireRole('ADMIN')]
 // ── Public routes ──────────────────────────────────────────────────────────────
 
 /**
- * GET /api/banners/active
+ * GET /api/v1/banners/active
  * Active banners (optionally filtered by position).
  * Query: position (HOME_HERO | HOME_MID | SERVICES_TOP)
  * NOTE: Must be declared before /:id to avoid route shadowing.
@@ -28,27 +28,27 @@ router.get('/active', getActiveBanners)
 // ── Admin routes ───────────────────────────────────────────────────────────────
 
 /**
- * GET /api/banners
+ * GET /api/v1/banners
  * All banners (admin, paginated).
  * Query: page, limit, position, isActive
  */
 router.get('/', ...adminGuard, getAllBanners)
 
 /**
- * POST /api/banners
+ * POST /api/v1/banners
  * Create a banner.
  * Body: { title, image, subtitle?, link?, position?, isActive?, sortOrder?, startsAt?, endsAt? }
  */
 router.post('/', ...adminGuard, createBanner)
 
 /**
- * PATCH /api/banners/:id
+ * PATCH /api/v1/banners/:id
  * Update a banner.
  */
 router.patch('/:id', ...adminGuard, updateBanner)
 
 /**
- * DELETE /api/banners/:id
+ * DELETE /api/v1/banners/:id
  * Delete a banner.
  */
 router.delete('/:id', ...adminGuard, deleteBanner)

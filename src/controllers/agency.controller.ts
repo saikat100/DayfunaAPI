@@ -46,7 +46,7 @@ export const getAgencyBySlug: RequestHandler = async (req, res, next): Promise<v
     const agency = await AgencyService.getBySlug(slug)
 
     if (!agency) {
-      ApiResponse.error(res, 'Agency not found', 404)
+      ApiResponse.error(res, 'Host not found', 404)
       return
     }
 
@@ -66,13 +66,13 @@ export const updateAgency: RequestHandler = async (req, res, next): Promise<void
     const agencyId = parseInt(String(req.params.id), 10)
 
     if (isNaN(agencyId)) {
-      ApiResponse.error(res, 'Invalid agency ID', 400)
+      ApiResponse.error(res, 'Invalid host ID', 400)
       return
     }
 
     // Ensure the acting user owns this agency
     if (req.user!.agencyId !== agencyId) {
-      ApiResponse.error(res, 'You are not authorized to update this agency', 403)
+      ApiResponse.error(res, 'You are not allowed to update this host profile', 403)
       return
     }
 
@@ -93,7 +93,7 @@ export const getAgencyDashboard: RequestHandler = async (req, res, next): Promis
     const agencyId = req.user!.agencyId
 
     if (!agencyId) {
-      ApiResponse.error(res, 'No agency linked to your account', 403)
+      ApiResponse.error(res, 'No host profile is linked to your account', 403)
       return
     }
 
@@ -115,7 +115,7 @@ export const getAgencyBookings: RequestHandler = async (req, res, next): Promise
     const agencyId = req.user!.agencyId
 
     if (!agencyId) {
-      ApiResponse.error(res, 'No agency linked to your account', 403)
+      ApiResponse.error(res, 'No host profile is linked to your account', 403)
       return
     }
 
@@ -149,14 +149,14 @@ export const verifyAgency: RequestHandler = async (req, res, next): Promise<void
     const agencyId = parseInt(String(req.params.id), 10)
 
     if (isNaN(agencyId)) {
-      ApiResponse.error(res, 'Invalid agency ID', 400)
+      ApiResponse.error(res, 'Invalid host ID', 400)
       return
     }
 
     const agency = await AgencyService.verify(agencyId)
 
     if (!agency) {
-      ApiResponse.error(res, 'Agency not found', 404)
+      ApiResponse.error(res, 'Host not found', 404)
       return
     }
 

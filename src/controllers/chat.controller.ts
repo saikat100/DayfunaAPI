@@ -123,7 +123,7 @@ export const markRead: RequestHandler = async (req, res): Promise<void> => {
 
 /**
  * GET /chat/my
- * All chats for the currently authenticated user (client).
+ * All chats for the currently authenticated user (guest).
  */
 export const getUserChats: RequestHandler = async (req, res): Promise<void> => {
   try {
@@ -142,7 +142,7 @@ export const getAgencyChats: RequestHandler = async (req, res): Promise<void> =>
   try {
     const agencyId = req.user!.agencyId
     if (!agencyId) {
-      ApiResponse.error(res, 'Agency not found for this user', 400)
+      ApiResponse.error(res, 'Host not found for this account', 400)
       return
     }
 

@@ -53,7 +53,7 @@ export const errorMiddleware: ErrorRequestHandler = (err, req, res, _next): void
       method: req.method,
       expiredAt: err.expiredAt,
     })
-    ApiResponse.error(res, 'Token has expired. Please log in again.', 401)
+    ApiResponse.error(res, 'Token has expired. Please sign in again.', 401)
     return
   }
 
@@ -63,7 +63,7 @@ export const errorMiddleware: ErrorRequestHandler = (err, req, res, _next): void
       path: req.path,
       method: req.method,
     })
-    ApiResponse.error(res, 'Invalid token. Please log in again.', 401)
+    ApiResponse.error(res, 'Invalid token. Please sign in again.', 401)
     return
   }
 

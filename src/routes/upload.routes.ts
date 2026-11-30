@@ -8,7 +8,7 @@ import { uploadImage } from '../controllers/upload.controller'
 const router = Router()
 
 /**
- * POST /api/uploads
+ * POST /api/v1/uploads
  * Generic authenticated image upload (service thumbnails, agency logo/cover, etc).
  * Multipart/form-data: field `image` (file). Max size: 5 MB. Types: JPEG, PNG, WebP, GIF.
  */

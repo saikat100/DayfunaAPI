@@ -25,7 +25,3 @@ export const connectDB = async (): Promise<void> => {
   console.log('Database connected successfully')
 }
 
-export const disconnectDB = async (): Promise<void> => {
-  await prisma.$disconnect()
-  console.log('Database disconnected')
-}

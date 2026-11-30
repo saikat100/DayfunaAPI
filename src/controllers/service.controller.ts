@@ -23,7 +23,7 @@ export const getAllServices: RequestHandler = async (req, res): Promise<void> =>
 
     ApiResponse.paginated(res, services, meta.total, meta.page, meta.limit, 'Services retrieved successfully')
   } catch (error) {
-    ApiResponse.error(res, 'Failed to retrieve services', 500, error)
+    ApiResponse.error(res, 'Failed to retrieve listings', 500, error)
   }
 }
 
@@ -39,7 +39,7 @@ export const getFeaturedServices: RequestHandler = async (req, res): Promise<voi
     const services = await serviceService.getFeatured(safeLimit)
     ApiResponse.success(res, services, 'Featured services retrieved successfully')
   } catch (error) {
-    ApiResponse.error(res, 'Failed to retrieve featured services', 500, error)
+    ApiResponse.error(res, 'Failed to retrieve featured listings', 500, error)
   }
 }
 
@@ -52,20 +52,20 @@ export const getServiceById: RequestHandler = async (req, res): Promise<void> =>
     const id = parseInt(String(req.params.id), 10)
 
     if (isNaN(id)) {
-      ApiResponse.error(res, 'Invalid service ID', 400)
+      ApiResponse.error(res, 'Invalid listing ID', 400)
       return
     }
 
     const service = await serviceService.getById(id)
 
     if (!service) {
-      ApiResponse.error(res, 'Service not found', 404)
+      ApiResponse.error(res, 'Listing not found', 404)
       return
     }
 
     ApiResponse.success(res, service, 'Service retrieved successfully')
   } catch (error) {
-    ApiResponse.error(res, 'Failed to retrieve service', 500, error)
+    ApiResponse.error(res, 'Failed to retrieve listing', 500, error)
   }
 }
 
@@ -85,13 +85,13 @@ export const getServiceBySlug: RequestHandler = async (req, res): Promise<void> 
     const service = await serviceService.getBySlug(slug)
 
     if (!service) {
-      ApiResponse.error(res, 'Service not found', 404)
+      ApiResponse.error(res, 'Listing not found', 404)
       return
     }
 
     ApiResponse.success(res, service, 'Service retrieved successfully')
   } catch (error) {
-    ApiResponse.error(res, 'Failed to retrieve service', 500, error)
+    ApiResponse.error(res, 'Failed to retrieve listing', 500, error)
   }
 }
 
@@ -105,20 +105,20 @@ export const createService: RequestHandler = async (req, res): Promise<void> => 
     const agencyId = req.user?.agencyId
 
     if (!agencyId) {
-      ApiResponse.error(res, 'Agency profile not found for this account', 403)
+      ApiResponse.error(res, 'Host profile not found for this account', 403)
       return
     }
 
     const service = await serviceService.create(agencyId, req.body)
 
     if (!service) {
-      ApiResponse.error(res, 'Agency not found or inactive', 404)
+      ApiResponse.error(res, 'Host not found or inactive', 404)
       return
     }
 
     ApiResponse.success(res, service, 'Service created successfully', 201)
   } catch (error) {
-    ApiResponse.error(res, 'Failed to create service', 500, error)
+    ApiResponse.error(res, 'Failed to create listing', 500, error)
   }
 }
 
@@ -132,14 +132,14 @@ export const updateService: RequestHandler = async (req, res): Promise<void> => 
     const id = parseInt(String(req.params.id), 10)
 
     if (isNaN(id)) {
-      ApiResponse.error(res, 'Invalid service ID', 400)
+      ApiResponse.error(res, 'Invalid listing ID', 400)
       return
     }
 
     const agencyId = req.user?.agencyId
 
     if (!agencyId) {
-      ApiResponse.error(res, 'Agency profile not found for this account', 403)
+      ApiResponse.error(res, 'Host profile not found for this account', 403)
       return
     }
 
@@ -147,18 +147,18 @@ export const updateService: RequestHandler = async (req, res): Promise<void> => 
 
     if ('error' in result) {
       if (result.error === 'not_found') {
-        ApiResponse.error(res, 'Service not found', 404)
+        ApiResponse.error(res, 'Listing not found', 404)
         return
       }
       if (result.error === 'forbidden') {
-        ApiResponse.error(res, 'You do not have permission to update this service', 403)
+        ApiResponse.error(res, 'You do not have permission to update this listing', 403)
         return
       }
     }
 
     ApiResponse.success(res, result, 'Service updated successfully')
   } catch (error) {
-    ApiResponse.error(res, 'Failed to update service', 500, error)
+    ApiResponse.error(res, 'Failed to update listing', 500, error)
   }
 }
 
@@ -172,7 +172,7 @@ export const deleteService: RequestHandler = async (req, res): Promise<void> => 
     const id = parseInt(String(req.params.id), 10)
 
     if (isNaN(id)) {
-      ApiResponse.error(res, 'Invalid service ID', 400)
+      ApiResponse.error(res, 'Invalid listing ID', 400)
       return
     }
 
@@ -181,7 +181,7 @@ export const deleteService: RequestHandler = async (req, res): Promise<void> => 
     const agencyId = req.user?.agencyId ?? 0
 
     if (role !== 'ADMIN' && agencyId === 0) {
-      ApiResponse.error(res, 'Agency profile not found for this account', 403)
+      ApiResponse.error(res, 'Host profile not found for this account', 403)
       return
     }
 
@@ -189,18 +189,18 @@ export const deleteService: RequestHandler = async (req, res): Promise<void> => 
 
     if (!result.deleted) {
       if (result.reason === 'not_found') {
-        ApiResponse.error(res, 'Service not found', 404)
+        ApiResponse.error(res, 'Listing not found', 404)
         return
       }
       if (result.reason === 'forbidden') {
-        ApiResponse.error(res, 'You do not have permission to delete this service', 403)
+        ApiResponse.error(res, 'You do not have permission to delete this listing', 403)
         return
       }
     }
 
     ApiResponse.success(res, null, 'Service deleted successfully')
   } catch (error) {
-    ApiResponse.error(res, 'Failed to delete service', 500, error)
+    ApiResponse.error(res, 'Failed to delete listing', 500, error)
   }
 }
 
@@ -213,14 +213,14 @@ export const toggleFeaturedService: RequestHandler = async (req, res): Promise<v
     const id = parseInt(String(req.params.id), 10)
 
     if (isNaN(id)) {
-      ApiResponse.error(res, 'Invalid service ID', 400)
+      ApiResponse.error(res, 'Invalid listing ID', 400)
       return
     }
 
     const service = await serviceService.toggleFeatured(id)
 
     if (!service) {
-      ApiResponse.error(res, 'Service not found', 404)
+      ApiResponse.error(res, 'Listing not found', 404)
       return
     }
 
@@ -240,14 +240,14 @@ export const toggleActiveService: RequestHandler = async (req, res): Promise<voi
     const id = parseInt(String(req.params.id), 10)
 
     if (isNaN(id)) {
-      ApiResponse.error(res, 'Invalid service ID', 400)
+      ApiResponse.error(res, 'Invalid listing ID', 400)
       return
     }
 
     const service = await serviceService.toggleActive(id)
 
     if (!service) {
-      ApiResponse.error(res, 'Service not found', 404)
+      ApiResponse.error(res, 'Listing not found', 404)
       return
     }
 
@@ -268,7 +268,7 @@ export const getServiceAvailability: RequestHandler = async (req, res): Promise<
   try {
     const id = parseInt(String(req.params.id), 10)
     if (isNaN(id)) {
-      ApiResponse.error(res, 'Invalid service ID', 400)
+      ApiResponse.error(res, 'Invalid listing ID', 400)
       return
     }
     const parsed = availabilityQuerySchema.safeParse(req.query)
@@ -283,12 +283,12 @@ export const getServiceAvailability: RequestHandler = async (req, res): Promise<
       return
     }
     if (diffDays(from, to) > 800) {
-      ApiResponse.error(res, 'Date window too large (max 800 days)', 400)
+      ApiResponse.error(res, 'Date range is too large. Choose up to 800 days', 400)
       return
     }
     const result = await serviceService.getAvailability(id, from, to)
     if (!result) {
-      ApiResponse.error(res, 'Service not found', 404)
+      ApiResponse.error(res, 'Listing not found', 404)
       return
     }
     ApiResponse.success(res, result, 'Availability retrieved successfully')
@@ -303,21 +303,21 @@ const resolveOwnedService = async (
 ): Promise<number | null> => {
   const id = parseInt(String(req.params.id), 10)
   if (isNaN(id)) {
-    ApiResponse.error(res, 'Invalid service ID', 400)
+    ApiResponse.error(res, 'Invalid listing ID', 400)
     return null
   }
   const agencyId = req.user?.agencyId
   if (!agencyId) {
-    ApiResponse.error(res, 'Agency profile not found for this account', 403)
+    ApiResponse.error(res, 'Host profile not found for this account', 403)
     return null
   }
   const owner = await serviceService.assertOwner(id, agencyId)
   if (owner === 'not_found') {
-    ApiResponse.error(res, 'Service not found', 404)
+    ApiResponse.error(res, 'Listing not found', 404)
     return null
   }
   if (owner === 'forbidden') {
-    ApiResponse.error(res, 'You do not have permission to manage this service', 403)
+    ApiResponse.error(res, 'You do not have permission to manage this listing', 403)
     return null
   }
   return id
@@ -341,7 +341,7 @@ export const createServiceBlock: RequestHandler = async (req, res): Promise<void
     if (id === null) return
     const result = await serviceService.createBlock(id, req.body)
     if (result.conflict) {
-      ApiResponse.error(res, 'These dates overlap an existing booking', 409)
+      ApiResponse.error(res, 'These dates overlap an existing booking. Choose a different range', 409)
       return
     }
     ApiResponse.success(res, result.block, 'Dates blocked successfully', 201)

@@ -15,15 +15,15 @@ const router = Router()
 
 // ─── Public Routes ─────────────────────────────────────────────────────────────
 
-// GET /api/categories
+// GET /api/v1/categories
 router.get('/', getAllCategories)
 
-// GET /api/categories/:id
+// GET /api/v1/categories/:id
 router.get('/:id', getCategoryById)
 
 // ─── Admin-Protected Routes ────────────────────────────────────────────────────
 
-// POST /api/categories
+// POST /api/v1/categories
 router.post(
   '/',
   authenticateToken,
@@ -32,7 +32,7 @@ router.post(
   createCategory,
 )
 
-// PATCH /api/categories/:id
+// PATCH /api/v1/categories/:id
 router.patch(
   '/:id',
   authenticateToken,
@@ -41,7 +41,7 @@ router.patch(
   updateCategory,
 )
 
-// DELETE /api/categories/:id
+// DELETE /api/v1/categories/:id
 router.delete(
   '/:id',
   authenticateToken,

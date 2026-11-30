@@ -55,15 +55,6 @@ const documentMulter: Multer = multer({
   fileFilter: makeFileFilter(DOCUMENT_MIMES),
 })
 
-const galleryMulter: Multer = multer({
-  storage: memoryStorage,
-  limits: {
-    fileSize: 5 * 1024 * 1024, // 5 MB per file
-    files: 5,
-  },
-  fileFilter: makeFileFilter(IMAGE_MIMES),
-})
-
 // ─── Exported Middleware ───────────────────────────────────────────────────────
 
 /**
@@ -80,9 +71,3 @@ export const imageUpload = imageMulter.single('image')
  */
 export const documentUpload = documentMulter.single('document')
 
-/**
- * Handles up to 5 images in the `images` field.
- * Accepted types: JPEG, PNG, WebP, GIF.
- * Maximum size: 5 MB per file.
- */
-export const galleryUpload = galleryMulter.array('images', 5)

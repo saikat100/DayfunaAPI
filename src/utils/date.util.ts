@@ -14,4 +14,3 @@ export const addDays = (d: Date, days: number): Date => new Date(d.getTime() + d
 /** Whole days between two UTC-midnight dates (b - a). */
 export const diffDays = (a: Date, b: Date): number => Math.round((b.getTime() - a.getTime()) / DAY_MS)
 
-export const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/

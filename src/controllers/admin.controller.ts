@@ -73,7 +73,7 @@ export const getServices: RequestHandler = async (req, res): Promise<void> => {
       'Services retrieved successfully',
     )
   } catch (error) {
-    ApiResponse.error(res, 'Failed to retrieve services', 500, error)
+    ApiResponse.error(res, 'Failed to retrieve listings', 500, error)
   }
 }
 

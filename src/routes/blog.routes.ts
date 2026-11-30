@@ -21,14 +21,14 @@ const adminGuard = [authenticateToken, requireRole('ADMIN')]
 // ── Public routes ──────────────────────────────────────────────────────────────
 
 /**
- * GET /api/blogs
+ * GET /api/v1/blogs
  * Paginated published blogs.
  * Query: page, limit, search
  */
 router.get('/', getBlogs)
 
 /**
- * GET /api/blogs/admin/all
+ * GET /api/v1/blogs/admin/all
  * Admin: all blogs regardless of status.
  * NOTE: Must be declared BEFORE /:slug to avoid shadowing.
  * Query: page, limit, search, status
@@ -36,7 +36,7 @@ router.get('/', getBlogs)
 router.get('/admin/all', ...adminGuard, getAdminBlogs)
 
 /**
- * GET /api/blogs/:slug
+ * GET /api/v1/blogs/:slug
  * Single published blog by slug.
  */
 router.get('/:slug', getBlogBySlug)
@@ -44,20 +44,20 @@ router.get('/:slug', getBlogBySlug)
 // ── Admin routes ───────────────────────────────────────────────────────────────
 
 /**
- * POST /api/blogs
+ * POST /api/v1/blogs
  * Create a blog post.
  * Body: { title, content, excerpt?, thumbnail?, status? }
  */
 router.post('/', ...adminGuard, validate(createBlogSchema), createBlog)
 
 /**
- * PATCH /api/blogs/:id
+ * PATCH /api/v1/blogs/:id
  * Update a blog post.
  */
 router.patch('/:id', ...adminGuard, validate(updateBlogSchema), updateBlog)
 
 /**
- * DELETE /api/blogs/:id
+ * DELETE /api/v1/blogs/:id
  * Soft-delete a blog post.
  */
 router.delete('/:id', ...adminGuard, deleteBlog)
