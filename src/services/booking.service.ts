@@ -87,6 +87,13 @@ const bookingIncludes = {
       paidAt: true,
     },
   },
+  // Lets clients show "Rate your stay" / "Open chat" without extra calls.
+  review: {
+    select: { id: true, rating: true, comment: true, createdAt: true },
+  },
+  chat: {
+    select: { id: true },
+  },
 } satisfies Prisma.BookingInclude
 
 // ─── Booking Service ──────────────────────────────────────────────────────────

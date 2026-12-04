@@ -1,5 +1,6 @@
 import { RequestHandler } from 'express'
 import { verifyAccessToken } from '../utils/jwt.util'
+import { prisma } from '../config/database'
 
 // ─── Authenticate Token ────────────────────────────────────────────────────────
 
@@ -7,9 +8,10 @@ import { verifyAccessToken } from '../utils/jwt.util'
  * Extracts and verifies the Bearer JWT from the Authorization header.
  * On success, attaches the decoded payload to `req.user`.
  * Returns 401 if the header is missing or malformed.
- * Returns 403 if the token is invalid or expired.
+ * Returns 403 if the token is invalid or expired, or if the account was
+ * deleted or deactivated after the token was issued.
  */
-export const authenticateToken: RequestHandler = (req, res, next): void => {
+export const authenticateToken: RequestHandler = async (req, res, next): Promise<void> => {
   const authHeader = req.headers['authorization']
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -30,14 +32,34 @@ export const authenticateToken: RequestHandler = (req, res, next): void => {
     return
   }
 
+  let payload
   try {
-    const payload = verifyAccessToken(token)
-    req.user = payload
-    next()
+    payload = verifyAccessToken(token)
   } catch {
     res.status(403).json({
       success: false,
       message: 'Token is invalid or has expired',
     })
+    return
   }
+
+  try {
+    const account = await prisma.user.findUnique({
+      where: { id: payload.id },
+      select: { isActive: true, deletedAt: true },
+    })
+    if (!account || account.deletedAt || !account.isActive) {
+      res.status(403).json({
+        success: false,
+        message: 'This account is no longer available',
+      })
+      return
+    }
+  } catch (err) {
+    next(err)
+    return
+  }
+
+  req.user = payload
+  next()
 }

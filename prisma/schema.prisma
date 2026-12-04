@@ -96,6 +96,11 @@ enum BannerPosition {
   SERVICES_TOP
 }
 
+enum DevicePlatform {
+  IOS
+  ANDROID
+}
+
 enum CommissionStatus {
   PENDING
   PAID
@@ -127,6 +132,7 @@ model User {
   sentMessages     Message[]
   supportTickets   SupportTicket[]
   blogs            Blog[]
+  deviceTokens     DeviceToken[]
   @@index([email])
   @@index([role])
   @@map("users")
@@ -489,4 +495,16 @@ model ServiceBlock {
   service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   @@index([serviceId, startDate, endDate])
   @@map("service_blocks")
+}
+
+model DeviceToken {
+  id        Int            @id @default(autoincrement())
+  userId    Int
+  token     String         @unique @db.VarChar(512)
+  platform  DevicePlatform
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+  @@map("device_tokens")
 }

@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client'
+import { DevicePlatform, Prisma } from '@prisma/client'
 import { prisma } from '../config/database'
 import { getPaginationParams, buildPaginatedMeta } from '../utils/pagination.util'
 
@@ -114,6 +114,26 @@ class NotificationService {
     })
 
     return { unreadCount: count }
+  }
+
+  /**
+   * Register (or re-assign) a push device token for a user.
+   * A token belongs to one device, so it moves to whichever user registers it last.
+   */
+  async registerDevice(userId: number, token: string, platform: DevicePlatform) {
+    return prisma.deviceToken.upsert({
+      where: { token },
+      create: { userId, token, platform },
+      update: { userId, platform },
+      select: { id: true, token: true, platform: true, createdAt: true, updatedAt: true },
+    })
+  }
+
+  /**
+   * Remove one of the caller's own device tokens. Idempotent.
+   */
+  async removeDevice(userId: number, token: string): Promise<void> {
+    await prisma.deviceToken.deleteMany({ where: { userId, token } })
   }
 }
 

@@ -16,9 +16,9 @@ const makeFileFilter =
       cb(null, true)
     } else {
       cb(
-        new multer.MulterError(
-          'LIMIT_UNEXPECTED_FILE',
-          `Unsupported file type: ${file.mimetype}. Allowed: ${[...allowedMimes].join(', ')}`,
+        Object.assign(
+          new Error(`Unsupported file type: ${file.mimetype}. Allowed: ${[...allowedMimes].join(', ')}`),
+          { statusCode: 400 },
         ),
       )
     }

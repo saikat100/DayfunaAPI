@@ -1,5 +1,15 @@
+import crypto from 'crypto'
 import { prisma } from '../config/database'
 import { BookingStatus } from '@prisma/client'
+import { comparePassword } from '../utils/hash.util'
+import { AuthError } from '../utils/jwt.util'
+import { todayUtc } from '../utils/date.util'
+
+const ACTIVE_BOOKING_STATUSES: BookingStatus[] = [
+  BookingStatus.PENDING,
+  BookingStatus.CONFIRMED,
+  BookingStatus.IN_PROGRESS,
+]
 
 // ─── User Service ─────────────────────────────────────────────────────────────
 
@@ -32,8 +42,14 @@ export class UserService {
 
     if (!user) return null
 
-    // Omit the password from the returned object
-    const { password: _password, ...safeUser } = user
+    // Never return credentials or token hashes
+    const {
+      password: _password,
+      refreshToken: _refreshToken,
+      passwordResetToken: _passwordResetToken,
+      passwordResetExpires: _passwordResetExpires,
+      ...safeUser
+    } = user
     return safeUser
   }
 
@@ -111,5 +127,90 @@ export class UserService {
       cancelled,
       totalSpent: Number(spentAggregate._sum.totalAmount ?? 0),
     }
+  }
+
+  /**
+   * Delete (soft + anonymise) the authenticated user's account.
+   * Bookings, payments, reviews and messages are kept for the other party's
+   * records; only the user's personal data is removed.
+   * Throws AuthError 401 on a wrong password and 409 while active bookings exist.
+   */
+  static async deleteAccount(userId: number, password: string): Promise<void> {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      include: { agency: { select: { id: true } } },
+    })
+    if (!user) throw new AuthError('User not found', 404)
+
+    const passwordMatch = await comparePassword(password, user.password)
+    if (!passwordMatch) throw new AuthError('Password is incorrect', 422)
+
+    const notEnded = [{ checkOut: null }, { checkOut: { gte: todayUtc() } }]
+    const activeWhere = { status: { in: ACTIVE_BOOKING_STATUSES }, OR: notEnded }
+
+    const ownActive = await prisma.booking.count({ where: { userId, ...activeWhere } })
+    if (ownActive > 0) {
+      throw new AuthError(
+        'You have active bookings. Cancel them or wait until they end before deleting your account.',
+        409,
+      )
+    }
+
+    const agencyId = user.agency?.id
+    if (user.role === 'AGENCY' && agencyId !== undefined) {
+      const hostedActive = await prisma.booking.count({ where: { agencyId, ...activeWhere } })
+      if (hostedActive > 0) {
+        throw new AuthError(
+          'Your listings have active bookings. Decline or complete them before deleting your account.',
+          409,
+        )
+      }
+    }
+
+    const now = new Date()
+    const placeholderEmail = `deleted-${user.id}-${crypto.randomBytes(6).toString('hex')}@deleted.dayfuna.invalid`
+
+    await prisma.$transaction(async (tx) => {
+      if (agencyId !== undefined) {
+        await tx.service.updateMany({
+          where: { agencyId, deletedAt: null },
+          data: { isActive: false, deletedAt: now },
+        })
+        await tx.agency.update({
+          where: { id: agencyId },
+          data: {
+            name: 'Deleted host',
+            description: null,
+            logo: null,
+            coverImage: null,
+            address: null,
+            phone: null,
+            email: null,
+            website: null,
+            licenseNumber: null,
+            licenseDocument: null,
+            isActive: false,
+            deletedAt: now,
+          },
+        })
+      }
+      await tx.deviceToken.deleteMany({ where: { userId } })
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          name: 'Deleted user',
+          email: placeholderEmail,
+          // Not a valid bcrypt hash, so no password can ever match it.
+          password: crypto.randomBytes(32).toString('hex'),
+          phone: null,
+          avatar: null,
+          refreshToken: null,
+          passwordResetToken: null,
+          passwordResetExpires: null,
+          isActive: false,
+          deletedAt: now,
+        },
+      })
+    })
   }
 }

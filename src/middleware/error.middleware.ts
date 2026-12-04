@@ -2,6 +2,7 @@ import { ErrorRequestHandler } from 'express'
 import { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken'
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library'
 import { ZodError } from 'zod'
+import { MulterError } from 'multer'
 import { logger } from '../utils/logger.util'
 import { ApiResponse } from '../utils/response.util'
 
@@ -18,6 +19,7 @@ import { ApiResponse } from '../utils/response.util'
  *  - Prisma P2025  → 404 Not Found (record not found)
  *  - JsonWebTokenError → 401 Unauthorized
  *  - TokenExpiredError → 401 Unauthorized
+ *  - MulterError   → 400 (413 when too large)
  *  - ZodError      → 422 Unprocessable Entity
  *  - Everything else → 500 Internal Server Error
  */
@@ -64,6 +66,17 @@ export const errorMiddleware: ErrorRequestHandler = (err, req, res, _next): void
       method: req.method,
     })
     ApiResponse.error(res, 'Invalid token. Please sign in again.', 401)
+    return
+  }
+
+  // ── Multer upload errors (bad file type, too large) ─────────────────────────
+  if (err instanceof MulterError) {
+    const tooLarge = err.code === 'LIMIT_FILE_SIZE'
+    ApiResponse.error(
+      res,
+      tooLarge ? 'File is too large. Maximum size is 5 MB for images and 10 MB for documents.' : err.message,
+      tooLarge ? 413 : 400,
+    )
     return
   }
 

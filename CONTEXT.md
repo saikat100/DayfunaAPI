@@ -51,7 +51,7 @@ There is no test suite and no lint script. Dead-code policy: run `npx tsc --noEm
 ```
 prisma/
   schema.prisma          # source of truth for the data model
-  migrations/            # init, add_password_reset, add_stay_model
+  migrations/            # init, add_password_reset, add_stay_model, add_device_tokens
 src/
   index.ts               # server bootstrap
   app.ts                 # Express app: helmet, cors, body parsers, sanitize, morgan, rate limit, /api/health, /api/v1 router, 404, error handler
@@ -59,7 +59,7 @@ src/
   routes/                # one *.routes.ts per resource, wired in routes/index.ts
   controllers/           # HTTP handlers (thin)
   services/              # business logic + Prisma queries
-  validators/            # Zod schemas (agency, auth, blog, booking, category, payment, review, service)
+  validators/            # Zod schemas (agency, auth, blog, booking, category, device, payment, review, service, user)
   middleware/            # auth, role, validate, rateLimiter, sanitize, upload, error, notFound
   utils/                 # jwt, hash, mailer, logger, pagination, response, slug, upload, booking (booking number)
   types/                 # shared types, express.d.ts (req.user augmentation)
@@ -72,7 +72,7 @@ Request flow: `route → (authenticateToken → requireRole → validate(zod)) �
 
 - Roles: `USER`, `AGENCY`, `ADMIN`.
 - Login/register return `accessToken` + `refreshToken`. Access token is short-lived (default 15m), refresh default 7d; refresh token is stored on the user row (`User.refreshToken`).
-- `authenticateToken` guards protected routes; `requireRole(...)` restricts by role.
+- `authenticateToken` guards protected routes. It verifies the JWT and then checks the user row (one small query per request): a deleted or deactivated account gets **403** `This account is no longer available`. `requireRole(...)` restricts by role.
 - Password reset: `forgot-password` emails a link built from `CLIENT_URL`; token stored in `passwordResetToken` / `passwordResetExpires`. If SMTP is not configured the link is logged to the console.
 - The auth middleware returns **403** for a bad/expired bearer token on the common path, while the global error handler returns **401** for JWT errors elsewhere. Clients treat both as "try refresh".
 
@@ -82,15 +82,15 @@ Health check: `GET /api/health`.
 
 | Base | Notes |
 |---|---|
-| `/auth` | register, login, refresh, logout, me, forgot-password, reset-password (auth endpoints rate-limited) |
-| `/users` | own profile and dashboard |
+| `/auth` | register, login, refresh, logout (optional body `{ deviceToken }` also removes that push token), me, forgot-password, reset-password (auth endpoints rate-limited) |
+| `/users` | own profile, dashboard, and `DELETE /me` account deletion (see "Mobile app support") |
 | `/agencies` | public list + `/:slug`; AGENCY: `/dashboard`, `/bookings`, `PUT /:id`; ADMIN: `POST /:id/verify` (`/dashboard` and `/bookings` are declared before `/:slug` on purpose) |
 | `/services` | public list/detail, agency CRUD, admin featured/active toggles. List filters: `categoryId`, `agencyId`, `search` (title/city/area), `city`, `area`, `propertyType`, `minGuests`, `bedrooms`, `amenities` (comma list, all must match), `minPrice`, `maxPrice`, `isFeatured`, `checkIn`+`checkOut` (excludes services with a booking/block in that range), `sortBy` (`price`/`rating`/`createdAt`). `GET /:id/availability?from=&to=` (public) returns `unavailable` ranges; AGENCY owner: `GET/POST /:id/blocks`, `DELETE /:id/blocks/:blockId` |
 | `/categories` | public list/detail, admin CRUD |
 | `/bookings` | USER creates (stay rules below); list is role-scoped (own / agency's / all); `PATCH /:id/status` |
 | `/payments` | USER: `GET /my`, `POST /bookings/:bookingId`; all roles: `GET /bookings/:bookingId` |
 | `/reviews` | public list per service/agency, create, agency reply |
-| `/notifications` | own notifications, unread count, mark read |
+| `/notifications` | own notifications, unread count, mark read / read-all; `POST /devices` (register push token), `DELETE /devices/:token` |
 | `/chats` | `GET /my` (USER), `GET /agency` (AGENCY), `POST /booking/:bookingId`, `GET/POST /:chatId/messages`, `PATCH /:chatId/read` |
 | `/documents` | `POST/GET /booking/:bookingId`, `DELETE /:id` (multipart field `document`, 10 MB; PDF/DOC/DOCX/PNG/JPEG) |
 | `/blogs`, `/banners` | public read, admin CRUD |
@@ -101,7 +101,7 @@ Note: comments inside route files say `/api/auth`, `/api/chat` etc.; the real mo
 
 ## Data model (Prisma, MySQL)
 
-Tables: `service_blocks` (host-blocked date ranges), `users`, `agencies` (1:1 with an AGENCY user), `service_categories`, `services`, `bookings`, `payments` (1:1 booking), `booking_documents`, `chats` (1:1 booking) + `messages`, `reviews` (1:1 booking), `notifications`, `support_tickets` + `ticket_replies`, `blogs`, `banners`, `commissions` (1:1 booking), `settings` (key/value).
+Tables: `device_tokens` (push tokens per user, `token` unique), `service_blocks` (host-blocked date ranges), `users`, `agencies` (1:1 with an AGENCY user), `service_categories`, `services`, `bookings`, `payments` (1:1 booking), `booking_documents`, `chats` (1:1 booking) + `messages`, `reviews` (1:1 booking), `notifications`, `support_tickets` + `ticket_replies`, `blogs`, `banners`, `commissions` (1:1 booking), `settings` (key/value).
 
 Key enums:
 - `BookingStatus`: PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, REFUNDED
@@ -110,6 +110,7 @@ Key enums:
 - `PriceType`: FIXED, HOURLY, CUSTOM, PER_NIGHT, PER_PERSON · `PropertyType`: APARTMENT, HOUSE, HOTEL_ROOM, TRAVEL_PACKAGE · `CancellationPolicy`: FLEXIBLE, MODERATE, STRICT
 - `BlogStatus`: DRAFT, PUBLISHED, ARCHIVED · `BannerPosition`: HOME_HERO, HOME_MID, SERVICES_TOP
 - `CommissionStatus`: PENDING, PAID
+- `DevicePlatform`: IOS, ANDROID
 
 Conventions: integer autoincrement ids; `slug` on agencies/services/categories/blogs; soft delete via `deletedAt` on users, agencies, services, blogs; denormalized counters (`rating`, `totalReviews`, `totalBookings`) on agencies and services; bookings get a unique `bookingNumber`.
 
@@ -120,6 +121,14 @@ Conventions: integer autoincrement ids; `slug` on agencies/services/categories/b
 - `ServiceBlock` (`service_blocks`): `serviceId`, `startDate`, `endDate` (inclusive nights), `reason`.
 - `POST /bookings` for APARTMENT / HOUSE / HOTEL_ROOM requires `checkIn`, `checkOut`, `guests` (`YYYY-MM-DD`). Rules: checkIn >= today (UTC), checkOut > checkIn, nights between `minNights` and `maxNights`, guests <= `maxGuests`. `totalAmount = nights x price + cleaningFee`. The overlap check runs inside a transaction that locks the service row; overlap with a PENDING/CONFIRMED/IN_PROGRESS booking or a block returns 409. A guest may check in on another guest's checkout day. TRAVEL_PACKAGE and legacy services behave as before (`guests` optional; PER_PERSON price x guests when guests is sent).
 - Host block creation returns 409 if the range overlaps an active booking.
+
+## Mobile app support
+
+- **Account deletion** (`DELETE /users/me`, body `{ password }`; required by App Store / Play). Wrong password: 422 with a `password` field error (not 401, so clients do not treat it as an expired session). 409 if the user has PENDING/CONFIRMED/IN_PROGRESS bookings whose `checkOut` is null or not past; AGENCY users are also blocked by active bookings on their services. On success the user is soft-deleted and anonymised (`name` "Deleted user", unique placeholder `deleted-<id>-<hex>@deleted.dayfuna.invalid` email, unusable password, phone/avatar/tokens cleared, `isActive` false, `deletedAt` set, device tokens removed). Bookings, payments, reviews and messages are kept. AGENCY: the agency is soft-deleted and anonymised ("Deleted host", contact/license fields cleared) and its services get `isActive=false` + `deletedAt`. Deleted users cannot log in or refresh, and `authenticateToken` rejects their tokens. `email` is `@unique` and the row keeps its (placeholder) email, so the original address can be registered again. Login, refresh, `/auth/me`, `/users/profile` and the public/admin list queries already exclude `deletedAt` users, agencies and services.
+- **Push readiness (no provider yet)**: `POST /notifications/devices` upserts `{ token, platform: IOS|ANDROID }` for the caller (a token moves to whichever user registered it last); `DELETE /notifications/devices/:token` removes only the caller's own token and is idempotent. Nothing sends pushes yet.
+- Booking list and detail also return `review` (`{ id, rating, comment, createdAt }` or null) and `chat` (`{ id }` or null) so the app can show "Rate your stay" / "Open chat" without extra calls.
+- Native clients send no `Origin` header, so CORS (single `CLIENT_URL` origin) does not block them. Production rate limits are per IP (100 requests / 15 min general, 10 / 15 min on login/register/forgot/reset), which is tight for mobile users behind shared carrier IPs.
+- Upload errors (wrong type, too large) return 400 / 413 instead of 500.
 
 ## Demo data (local only)
 

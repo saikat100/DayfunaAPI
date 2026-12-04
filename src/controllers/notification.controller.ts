@@ -80,3 +80,30 @@ export const markAllNotificationsRead: RequestHandler = async (req, res): Promis
     ApiResponse.error(res, error.message, error.statusCode ?? 500)
   }
 }
+
+// ─── Register Device Token ───────────────────────────────────────────────────
+
+export const registerDevice: RequestHandler = async (req, res): Promise<void> => {
+  try {
+    const { token, platform } = req.body as { token: string; platform: 'IOS' | 'ANDROID' }
+    const device = await notificationService.registerDevice(req.user!.id, token, platform)
+    ApiResponse.success(res, device, 'Device registered successfully')
+  } catch (err: unknown) {
+    const error = err as Error & { statusCode?: number }
+    logger.error('registerDevice error', { error: error.message })
+    ApiResponse.error(res, error.message, error.statusCode ?? 500)
+  }
+}
+
+// ─── Remove Device Token ─────────────────────────────────────────────────────
+
+export const removeDevice: RequestHandler = async (req, res): Promise<void> => {
+  try {
+    await notificationService.removeDevice(req.user!.id, String(req.params.token))
+    ApiResponse.success(res, null, 'Device removed successfully')
+  } catch (err: unknown) {
+    const error = err as Error & { statusCode?: number }
+    logger.error('removeDevice error', { error: error.message })
+    ApiResponse.error(res, error.message, error.statusCode ?? 500)
+  }
+}

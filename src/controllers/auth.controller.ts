@@ -98,7 +98,8 @@ export const logout: RequestHandler = async (req, res, next): Promise<void> => {
       return
     }
 
-    await authService.logout(userId)
+    const deviceToken: unknown = req.body?.deviceToken
+    await authService.logout(userId, typeof deviceToken === 'string' && deviceToken.trim() ? deviceToken.trim() : undefined)
     ApiResponse.success(res, null, 'Logged out successfully')
   } catch (err) {
     if (err instanceof AuthError) {

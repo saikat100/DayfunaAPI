@@ -67,7 +67,10 @@ interface AgencyRecord {
   deletedAt: Date | null
 }
 
-export type SanitizedUser = Omit<UserRecord, 'password' | 'refreshToken'>
+export type SanitizedUser = Omit<
+  UserRecord,
+  'password' | 'refreshToken' | 'passwordResetToken' | 'passwordResetExpires'
+>
 
 export type SanitizedUserWithAgency = SanitizedUser & {
   agency: AgencyRecord | null
@@ -95,7 +98,7 @@ export interface RefreshResult {
 
 const sanitizeUser = (user: UserRecord): SanitizedUser => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { password, refreshToken, ...safe } = user
+  const { password, refreshToken, passwordResetToken, passwordResetExpires, ...safe } = user
   return safe
 }
 
@@ -103,7 +106,7 @@ const sanitizeUserWithAgency = (
   user: UserRecord & { agency: AgencyRecord | null },
 ): SanitizedUserWithAgency => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { password, refreshToken, ...safe } = user
+  const { password, refreshToken, passwordResetToken, passwordResetExpires, ...safe } = user
   return { ...safe, agency: user.agency }
 }
 
@@ -176,7 +179,7 @@ export const authService = {
   async login(email: string, password: string): Promise<LoginResult> {
     const user = await prisma.user.findUnique({ where: { email } }) as UserRecord | null
 
-    if (!user) {
+    if (!user || user.deletedAt) {
       throw new AuthError('Invalid email or password', 401)
     }
 
@@ -225,7 +228,7 @@ export const authService = {
 
     const user = await prisma.user.findUnique({ where: { id: payload.id } }) as UserRecord | null
 
-    if (!user || user.refreshToken !== token) {
+    if (!user || user.deletedAt || user.refreshToken !== token) {
       throw new AuthError('Invalid or expired refresh token', 401)
     }
 
@@ -253,19 +256,23 @@ export const authService = {
   /**
    * Clear the stored refresh token, effectively ending the session.
    */
-  async logout(userId: number): Promise<void> {
+  async logout(userId: number, deviceToken?: string): Promise<void> {
     await prisma.user.update({
       where: { id: userId },
       data: { refreshToken: null },
     })
+    if (deviceToken) {
+      // Optional push cleanup: only removes the caller's own device token.
+      await prisma.deviceToken.deleteMany({ where: { userId, token: deviceToken } })
+    }
   },
 
   /**
    * Return the authenticated user's profile including their agency (if any).
    */
   async getMe(userId: number): Promise<SanitizedUserWithAgency> {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
+    const user = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
       include: { agency: true },
     }) as (UserRecord & { agency: AgencyRecord | null }) | null
 

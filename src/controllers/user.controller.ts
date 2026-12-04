@@ -1,6 +1,7 @@
 import { RequestHandler } from 'express'
 import { UserService } from '../services/user.service'
 import { ApiResponse } from '../utils/response.util'
+import { AuthError } from '../utils/jwt.util'
 
 // ─── User Controller ──────────────────────────────────────────────────────────
 
@@ -52,6 +53,26 @@ export const getDashboard: RequestHandler = async (req, res, next): Promise<void
 
     ApiResponse.success(res, stats, 'Dashboard statistics retrieved successfully')
   } catch (err) {
+    next(err)
+  }
+}
+
+/**
+ * DELETE /users/me
+ * Soft-deletes and anonymises the authenticated user's account.
+ */
+export const deleteAccount: RequestHandler = async (req, res, next): Promise<void> => {
+  try {
+    const { password } = req.body as { password: string }
+    await UserService.deleteAccount(req.user!.id, password)
+    ApiResponse.success(res, null, 'Your account has been deleted')
+  } catch (err) {
+    if (err instanceof AuthError) {
+      // 422 = wrong password: shaped like a validation error, and not 401 so clients don't treat it as an expired session.
+      const errors = err.statusCode === 422 ? [{ field: 'password', message: err.message }] : undefined
+      ApiResponse.error(res, err.message, err.statusCode, errors)
+      return
+    }
     next(err)
   }
 }
