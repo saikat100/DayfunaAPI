@@ -23,6 +23,7 @@ export const AdminService = {
       recentBookings,
       rawMonthlyRevenue,
       rawUserGrowth,
+      openReports,
     ] = await Promise.all([
       // Total registered users (non-agency role)
       prisma.user.count({ where: { deletedAt: null } }),
@@ -71,6 +72,9 @@ export const AdminService = {
         where: { createdAt: { gte: sixMonthsAgo }, deletedAt: null },
         select: { createdAt: true },
       }),
+
+      // Moderation queue size
+      prisma.report.count({ where: { status: 'OPEN' } }),
     ])
 
     // Transform monthly revenue into grouped { month, revenue } array
@@ -107,6 +111,7 @@ export const AdminService = {
       revenueChart,
       pendingVerifications,
       recentBookings,
+      openReports,
     }
   },
 

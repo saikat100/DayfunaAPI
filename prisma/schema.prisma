@@ -64,6 +64,28 @@ enum CancellationPolicy {
   STRICT
 }
 
+enum ReportTargetType {
+  MESSAGE
+  REVIEW
+  USER
+  SERVICE
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  INAPPROPRIATE
+  SCAM
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  ACTIONED
+  DISMISSED
+}
+
 enum MessageSenderType {
   USER
   AGENCY
@@ -133,6 +155,9 @@ model User {
   supportTickets   SupportTicket[]
   blogs            Blog[]
   deviceTokens     DeviceToken[]
+  reportsFiled     Report[]    @relation("ReportReporter")
+  blocksMade       UserBlock[] @relation("BlockBlocker")
+  blocksReceived   UserBlock[] @relation("BlockBlocked")
   @@index([email])
   @@index([role])
   @@map("users")
@@ -207,6 +232,7 @@ model Service {
   gallery      Json?
   isActive     Boolean         @default(true)
   isFeatured   Boolean         @default(false)
+  deactivatedByAdmin Boolean?  @default(false)
   totalBookings Int            @default(0)
   rating       Float           @default(0)
   totalReviews Int             @default(0)
@@ -507,4 +533,33 @@ model DeviceToken {
   user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@index([userId])
   @@map("device_tokens")
+}
+
+model Report {
+  id         Int              @id @default(autoincrement())
+  reporterId Int
+  targetType ReportTargetType
+  targetId   Int
+  reason     ReportReason
+  details    String?          @db.VarChar(1000)
+  status     ReportStatus     @default(OPEN)
+  adminNote  String?          @db.Text
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  reporter   User             @relation("ReportReporter", fields: [reporterId], references: [id])
+  @@index([status, createdAt])
+  @@index([reporterId, targetType, targetId])
+  @@map("reports")
+}
+
+model UserBlock {
+  id        Int      @id @default(autoincrement())
+  blockerId Int
+  blockedId Int
+  createdAt DateTime @default(now())
+  blocker   User     @relation("BlockBlocker", fields: [blockerId], references: [id])
+  blocked   User     @relation("BlockBlocked", fields: [blockedId], references: [id])
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
 }

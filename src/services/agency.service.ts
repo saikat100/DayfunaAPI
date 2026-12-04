@@ -236,6 +236,75 @@ export class AgencyService {
       totalRevenue: Number(revenueAggregate._sum.amount ?? 0),
       averageRating: ratingAggregate?.rating ?? 0,
       recentBookings,
+      ...(await AgencyService.getEarnings(agencyId)),
+    }
+  }
+
+  /**
+   * Booked revenue per month (last 6 UTC months, oldest first) and current-month stats.
+   * Counts CONFIRMED / IN_PROGRESS / COMPLETED bookings, bucketed by `checkIn` month
+   * (`createdAt` month when a booking has no checkIn, i.e. legacy bookings), using
+   * `totalAmount`. Occupancy = booked nights in the month / (active stay listings x days
+   * in month), where stay listings are active APARTMENT/HOUSE/HOTEL_ROOM services.
+   */
+  static async getEarnings(agencyId: number) {
+    const now = new Date()
+    const y = now.getUTCFullYear()
+    const m = now.getUTCMonth()
+    const key = (d: Date) => d.toISOString().slice(0, 7)
+    const windowStart = new Date(Date.UTC(y, m - 5, 1))
+    const monthStart = new Date(Date.UTC(y, m, 1))
+    const monthEnd = new Date(Date.UTC(y, m + 1, 1))
+
+    const [bookings, stayListings] = await Promise.all([
+      prisma.booking.findMany({
+        where: {
+          agencyId,
+          status: { in: [BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED] },
+          OR: [
+            { checkIn: { gte: windowStart } },
+            { checkOut: { gt: monthStart } },
+            { checkIn: null, createdAt: { gte: windowStart } },
+          ],
+        },
+        select: { checkIn: true, checkOut: true, createdAt: true, totalAmount: true },
+      }),
+      prisma.service.count({
+        where: { agencyId, isActive: true, deletedAt: null, propertyType: { in: ['APARTMENT', 'HOUSE', 'HOTEL_ROOM'] } },
+      }),
+    ])
+
+    const buckets = new Map<string, { revenue: number; bookings: number }>()
+    for (let i = 5; i >= 0; i--) buckets.set(key(new Date(Date.UTC(y, m - i, 1))), { revenue: 0, bookings: 0 })
+
+    let occupiedNights = 0
+    for (const b of bookings) {
+      const bucket = buckets.get(key(b.checkIn ?? b.createdAt))
+      if (bucket) {
+        bucket.revenue += Number(b.totalAmount)
+        bucket.bookings += 1
+      }
+      if (b.checkIn && b.checkOut) {
+        const from = Math.max(b.checkIn.getTime(), monthStart.getTime())
+        const to = Math.min(b.checkOut.getTime(), monthEnd.getTime())
+        if (to > from) occupiedNights += Math.round((to - from) / 86_400_000)
+      }
+    }
+
+    const daysInMonth = Math.round((monthEnd.getTime() - monthStart.getTime()) / 86_400_000)
+    const capacity = stayListings * daysInMonth
+    const current = buckets.get(key(monthStart))!
+    const round2 = (n: number) => Math.round(n * 100) / 100
+
+    return {
+      monthlyRevenue: [...buckets.entries()].map(([month, v]) => ({ month, revenue: round2(v.revenue), bookings: v.bookings })),
+      currentMonth: {
+        month: key(monthStart),
+        revenue: round2(current.revenue),
+        bookings: current.bookings,
+        occupiedNights,
+        occupancyPercent: capacity > 0 ? Math.min(100, Math.round((occupiedNights / capacity) * 100)) : 0,
+      },
     }
   }
 

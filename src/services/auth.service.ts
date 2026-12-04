@@ -82,6 +82,7 @@ export interface RegisterData {
   password: string
   phone?: string
   role?: 'USER' | 'AGENCY'
+  agencyName?: string
 }
 
 export interface LoginResult {
@@ -151,7 +152,7 @@ export const authService = {
     }) as UserRecord
 
     if (role === 'AGENCY') {
-      const agencyName = (data as any).agencyName || name
+      const agencyName = data.agencyName || name
       const slug = await generateUniqueSlug(agencyName, async (candidate) => {
         const hit = await prisma.agency.findUnique({ where: { slug: candidate } })
         return hit !== null

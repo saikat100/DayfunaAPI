@@ -51,7 +51,7 @@ There is no test suite and no lint script. Dead-code policy: run `npx tsc --noEm
 ```
 prisma/
   schema.prisma          # source of truth for the data model
-  migrations/            # init, add_password_reset, add_stay_model, add_device_tokens
+  migrations/            # init, add_password_reset, add_stay_model, add_device_tokens, add_reports_and_blocks
 src/
   index.ts               # server bootstrap
   app.ts                 # Express app: helmet, cors, body parsers, sanitize, morgan, rate limit, /api/health, /api/v1 router, 404, error handler
@@ -82,26 +82,27 @@ Health check: `GET /api/health`.
 
 | Base | Notes |
 |---|---|
-| `/auth` | register, login, refresh, logout (optional body `{ deviceToken }` also removes that push token), me, forgot-password, reset-password (auth endpoints rate-limited) |
-| `/users` | own profile, dashboard, and `DELETE /me` account deletion (see "Mobile app support") |
-| `/agencies` | public list + `/:slug`; AGENCY: `/dashboard`, `/bookings`, `PUT /:id`; ADMIN: `POST /:id/verify` (`/dashboard` and `/bookings` are declared before `/:slug` on purpose) |
-| `/services` | public list/detail, agency CRUD, admin featured/active toggles. List filters: `categoryId`, `agencyId`, `search` (title/city/area), `city`, `area`, `propertyType`, `minGuests`, `bedrooms`, `amenities` (comma list, all must match), `minPrice`, `maxPrice`, `isFeatured`, `checkIn`+`checkOut` (excludes services with a booking/block in that range), `sortBy` (`price`/`rating`/`createdAt`). `GET /:id/availability?from=&to=` (public) returns `unavailable` ranges; AGENCY owner: `GET/POST /:id/blocks`, `DELETE /:id/blocks/:blockId` |
+| `/auth` | register (AGENCY signups accept optional `agencyName`, default = `name`), login, refresh, logout (optional body `{ deviceToken }` also removes that push token), me, forgot-password, reset-password (auth endpoints rate-limited) |
+| `/reports` | `POST /` (auth) report a MESSAGE / REVIEW / USER / SERVICE: body `{ targetType, targetId, reason: SPAM|HARASSMENT|INAPPROPRIATE|SCAM|OTHER, details? <=1000 }` -> 201 `{ id, targetType, targetId, reason, details, status: 'OPEN', createdAt }` |
+| `/users` | own profile (`PUT /profile` accepts `name`, `phone`, `avatar` https URL),  dashboard, and `DELETE /me` account deletion (see "Mobile app support"); `POST /:id/block`, `DELETE /:id/block`, `GET /blocked` (see "Moderation") |
+| `/agencies` | public list + `/:slug`; AGENCY: `/dashboard` (also `monthlyRevenue`, `currentMonth`), `/bookings`, `PUT /:id`; ADMIN: `POST /:id/verify` (`/dashboard` and `/bookings` are declared before `/:slug` on purpose) |
+| `/services` | public list/detail, agency CRUD (create/update accept `thumbnail` URL and `gallery` URL array), admin featured/active toggles. `GET /cities` (public) returns `[{ city, count, cover }]`; `GET /mine?status=active|inactive|all&page&limit` (AGENCY) lists own listings incl. paused; `PATCH /:id/active` is ADMIN (toggle any) or AGENCY owner (own only, optional body `{ isActive }`, else toggles). `/cities` and `/mine` are declared before `/:id`. List filters: `categoryId`, `agencyId`, `search` (title/city/area), `city`, `area`, `propertyType`, `minGuests`, `bedrooms`, `amenities` (comma list, all must match), `minPrice`, `maxPrice`, `isFeatured`, `checkIn`+`checkOut` (excludes services with a booking/block in that range), `sortBy` (`price`/`rating`/`createdAt`). `GET /:id/availability?from=&to=` (public) returns `unavailable` ranges; AGENCY owner: `GET/POST /:id/blocks`, `DELETE /:id/blocks/:blockId` |
 | `/categories` | public list/detail, admin CRUD |
 | `/bookings` | USER creates (stay rules below); list is role-scoped (own / agency's / all); `PATCH /:id/status` |
 | `/payments` | USER: `GET /my`, `POST /bookings/:bookingId`; all roles: `GET /bookings/:bookingId` |
 | `/reviews` | public list per service/agency, create, agency reply |
 | `/notifications` | own notifications, unread count, mark read / read-all; `POST /devices` (register push token), `DELETE /devices/:token` |
-| `/chats` | `GET /my` (USER), `GET /agency` (AGENCY), `POST /booking/:bookingId`, `GET/POST /:chatId/messages`, `PATCH /:chatId/read` |
+| `/chats` | `GET /my` (USER), `GET /agency` (AGENCY; rows carry guest `user {id,name,avatar}`); both lists carry per-chat `unreadCount`, `POST /booking/:bookingId`, `GET/POST /:chatId/messages`, `PATCH /:chatId/read` |
 | `/documents` | `POST/GET /booking/:bookingId`, `DELETE /:id` (multipart field `document`, 10 MB; PDF/DOC/DOCX/PNG/JPEG) |
 | `/blogs`, `/banners` | public read, admin CRUD |
 | `/uploads` | `POST /` authenticated image upload (field `image`, 5 MB; JPEG/PNG/WebP/GIF) → ImgBB |
-| `/admin` | ADMIN only: `dashboard`, `users`, `users/:id/status`, `agencies`, `services`, `bookings`, `commissions` |
+| `/admin` | ADMIN only: `dashboard` (also `openReports`), `reports` (GET `?status=&targetType=&page=&limit=`; PATCH `/:id` body `{ status?, adminNote? }`), `users`, `users/:id/status`, `agencies`, `services`, `bookings`, `commissions` |
 
 Note: comments inside route files say `/api/auth`, `/api/chat` etc.; the real mount prefix is `/api/v1` and chat is `/chats` (plural).
 
 ## Data model (Prisma, MySQL)
 
-Tables: `device_tokens` (push tokens per user, `token` unique), `service_blocks` (host-blocked date ranges), `users`, `agencies` (1:1 with an AGENCY user), `service_categories`, `services`, `bookings`, `payments` (1:1 booking), `booking_documents`, `chats` (1:1 booking) + `messages`, `reviews` (1:1 booking), `notifications`, `support_tickets` + `ticket_replies`, `blogs`, `banners`, `commissions` (1:1 booking), `settings` (key/value).
+Tables: `reports` (UGC reports), `user_blocks` (unique blocker/blocked pair), `device_tokens` (push tokens per user, `token` unique), `service_blocks` (host-blocked date ranges), `users`, `agencies` (1:1 with an AGENCY user), `service_categories`, `services`, `bookings`, `payments` (1:1 booking), `booking_documents`, `chats` (1:1 booking) + `messages`, `reviews` (1:1 booking), `notifications`, `support_tickets` + `ticket_replies`, `blogs`, `banners`, `commissions` (1:1 booking), `settings` (key/value).
 
 Key enums:
 - `BookingStatus`: PENDING, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, REFUNDED
@@ -111,6 +112,7 @@ Key enums:
 - `BlogStatus`: DRAFT, PUBLISHED, ARCHIVED · `BannerPosition`: HOME_HERO, HOME_MID, SERVICES_TOP
 - `CommissionStatus`: PENDING, PAID
 - `DevicePlatform`: IOS, ANDROID
+- `ReportTargetType`: MESSAGE, REVIEW, USER, SERVICE · `ReportReason`: SPAM, HARASSMENT, INAPPROPRIATE, SCAM, OTHER · `ReportStatus`: OPEN, REVIEWED, ACTIONED, DISMISSED
 
 Conventions: integer autoincrement ids; `slug` on agencies/services/categories/blogs; soft delete via `deletedAt` on users, agencies, services, blogs; denormalized counters (`rating`, `totalReviews`, `totalBookings`) on agencies and services; bookings get a unique `bookingNumber`.
 
@@ -124,11 +126,31 @@ Conventions: integer autoincrement ids; `slug` on agencies/services/categories/b
 
 ## Mobile app support
 
-- **Account deletion** (`DELETE /users/me`, body `{ password }`; required by App Store / Play). Wrong password: 422 with a `password` field error (not 401, so clients do not treat it as an expired session). 409 if the user has PENDING/CONFIRMED/IN_PROGRESS bookings whose `checkOut` is null or not past; AGENCY users are also blocked by active bookings on their services. On success the user is soft-deleted and anonymised (`name` "Deleted user", unique placeholder `deleted-<id>-<hex>@deleted.dayfuna.invalid` email, unusable password, phone/avatar/tokens cleared, `isActive` false, `deletedAt` set, device tokens removed). Bookings, payments, reviews and messages are kept. AGENCY: the agency is soft-deleted and anonymised ("Deleted host", contact/license fields cleared) and its services get `isActive=false` + `deletedAt`. Deleted users cannot log in or refresh, and `authenticateToken` rejects their tokens. `email` is `@unique` and the row keeps its (placeholder) email, so the original address can be registered again. Login, refresh, `/auth/me`, `/users/profile` and the public/admin list queries already exclude `deletedAt` users, agencies and services.
+- **Account deletion** (`DELETE /users/me`, body `{ password }`; required by App Store / Play). Wrong password: 422 with a `password` field error (not 401, so clients do not treat it as an expired session). 409 if the user has PENDING/CONFIRMED/IN_PROGRESS bookings whose `checkOut` is null or not past; AGENCY users are also blocked by active bookings on their services. On success the user is soft-deleted and anonymised (`name` "Deleted user", unique placeholder `deleted-<id>-<hex>@deleted.dayfuna.invalid` email, unusable password, phone/avatar/tokens cleared, `isActive` false, `deletedAt` set, device tokens removed). Bookings, payments, reviews and messages are kept. The user's `booking_documents` rows (fileUrl pointers) and `user_blocks` rows (either side) are deleted; see "Account deletion: removed vs retained". AGENCY: the agency is soft-deleted and anonymised ("Deleted host", contact/license fields cleared) and its services get `isActive=false` + `deletedAt`. Deleted users cannot log in or refresh, and `authenticateToken` rejects their tokens. `email` is `@unique` and the row keeps its (placeholder) email, so the original address can be registered again. Login, refresh, `/auth/me`, `/users/profile` and the public/admin list queries already exclude `deletedAt` users, agencies and services.
 - **Push readiness (no provider yet)**: `POST /notifications/devices` upserts `{ token, platform: IOS|ANDROID }` for the caller (a token moves to whichever user registered it last); `DELETE /notifications/devices/:token` removes only the caller's own token and is idempotent. Nothing sends pushes yet.
 - Booking list and detail also return `review` (`{ id, rating, comment, createdAt }` or null) and `chat` (`{ id }` or null) so the app can show "Rate your stay" / "Open chat" without extra calls.
-- Native clients send no `Origin` header, so CORS (single `CLIENT_URL` origin) does not block them. Production rate limits are per IP (100 requests / 15 min general, 10 / 15 min on login/register/forgot/reset), which is tight for mobile users behind shared carrier IPs.
+- Native clients send no `Origin` header, so CORS (single `CLIENT_URL` origin) does not block them.
+- **Rate limits (production)**: general limiter 600 requests / 15 min per IP (`RATE_LIMIT_GENERAL_MAX`), because mobile users share carrier-NAT IPs. `authLimiter` (login, forgot-password, reset-password) allows 30 / 15 min keyed by IP + lowercase email (reset: IP + hash of the token), so each account stays strictly limited while unrelated users on one IP do not block each other (`RATE_LIMIT_AUTH_MAX`). Register has no account yet, so it has its own per-IP limiter, 30 / 15 min (`RATE_LIMIT_REGISTER_MAX`). All skipped in development.
+- **Listing photos**: `thumbnail` (VarChar 500) and `gallery` (JSON array of URLs, max 30) are accepted on service create/update (URL-validated; `gallery: []`/null clears) and returned by public list/detail. Upload files first via `POST /uploads`.
+- **Pausing listings**: public endpoints hide inactive listings. The owner sees them via `GET /services/mine` (each row carries `deactivatedByAdmin`), can edit them, and can pause/resume with `PATCH /services/:id/active`. `Service.deactivatedByAdmin` (nullable Boolean, default false) is set true when an ADMIN pauses via `PATCH /services/:id/active` and false when the admin re-activates. While true, a host trying to activate it (via `/active` or `PATCH /services/:id` with `isActive: true`) gets 403 `This listing was paused by Dayfuna. Contact support.`
+- **Host dashboard** (`GET /agencies/dashboard`, old fields kept): `monthlyRevenue: [{ month 'YYYY-MM', revenue, bookings }]` (last 6 UTC months, oldest first) and `currentMonth: { month, revenue, bookings, occupiedNights, occupancyPercent }`. Counts CONFIRMED/IN_PROGRESS/COMPLETED bookings by `checkIn` month (`createdAt` month when checkIn is null), summing `totalAmount` (booked, not paid). Occupancy = booked nights in the month / (active APARTMENT/HOUSE/HOTEL_ROOM listings x days in month), capped at 100.
+- **Booking payload**: `service` also includes `cancellationPolicy` (list and detail; `checkInTime`/`checkOutTime` were already there). Guests (USER) no longer receive `commission` on booking detail (the web never reads it); hosts and admins still do.
+- **COMPLETED rule**: a stay (booking with `checkIn`) cannot be set to COMPLETED before its check-in day (UTC): 422. Bookings without `checkIn` are unchanged.
+- `GET /services/:id/availability` returns the standard 422 `{ errors: [{ field, message }] }` on a bad `from`/`to` (was 400 with raw zod issues; neither client parsed it). Range errors (`to` before `from`, too large) still return 400.
 - Upload errors (wrong type, too large) return 400 / 413 instead of 500.
+
+## Account deletion: removed vs retained
+
+- Removed: profile data (name -> "Deleted user", email -> placeholder, phone, avatar, password, tokens), device tokens, the user's uploaded `booking_documents` rows (so the stored `fileUrl` pointers are gone; the files themselves live on ImgBB, which this API cannot recall, so they remain reachable to anyone who already has the URL), and all `user_blocks` involving the user. AGENCY: agency profile anonymised and listings soft-deleted + deactivated.
+- Retained (accounting / other party's records): bookings, payments, commissions, reviews and chat messages. Messages keep their content and show the sender as "Deleted user"; there is no separate "retained for other party" flag. Open `reports` filed by or about the user stay for moderators.
+- Documents uploaded by the other party on the same booking are not touched.
+
+## Moderation (App Store Guideline 1.2)
+
+- **Report**: `POST /reports` (any authenticated role). Validates the target: MESSAGE must be in a chat the reporter belongs to (guest or host owner; admin allowed) else 403, missing -> 404; REVIEW must be published; SERVICE must be active; USER must exist. Own content/self -> 422. A second OPEN report by the same reporter on the same target -> 409; after a moderator closes it, the user may report again.
+- **Block**: `POST /users/:id/block` (idempotent, returns `{ blocked: true, user: { id, name, avatar } }`), `DELETE /users/:id/block` (idempotent, `{ blocked: false }`), `GET /users/blocked` (`[{ id, name, avatar, blockedAt }]`). Cannot block yourself (422) or an ADMIN (422). Effects (chat only; bookings, payments and availability are untouched): either party posting in their shared chat gets 403 (`You can't message this user` if they were blocked, `You blocked this user. Unblock them to send messages.` if they did the blocking); the blocker's `GET /chats/my` / `/chats/agency` omit chats with the blocked user, and `GET /chats/:id/messages` omits messages written by blocked users. The blocked person's own lists are unchanged (no leak). Chat endpoints now also require the caller to be a chat participant (or ADMIN): 403 `You do not have access to this chat` (previously any logged-in user could read any chat by id).
+- **Reviews**: review list routes are public with no optional-auth, so blocked users' reviews are NOT hidden from the blocker (needs an optional-auth middleware first). Users can still report a review.
+- **Admin process**: `GET /admin/reports?status=OPEN` lists the queue (reporter summary plus `target` summary: message content/sender, review rating/comment/author, user role/isActive, service title/active; `target` is null if the content was deleted). `GET /admin/dashboard` returns `openReports`. Review the target, then `PATCH /admin/reports/:id` with `{ status: REVIEWED|ACTIONED|DISMISSED, adminNote }`. Actions are manual and not automated: for a USER target deactivate the account with `PATCH /admin/users/:id/status { isActive: false }` (blocks login and every token immediately); for a SERVICE target pause it with `PATCH /services/:id/active` (host cannot resume it). Support SLA suggestion for the store review: act on reports within 24 hours.
 
 ## Demo data (local only)
 

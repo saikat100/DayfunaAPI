@@ -32,9 +32,9 @@ export const getProfile: RequestHandler = async (req, res, next): Promise<void> 
 export const updateProfile: RequestHandler = async (req, res, next): Promise<void> => {
   try {
     const userId = req.user!.id
-    const { name, phone } = req.body as { name?: string; phone?: string }
+    const { name, phone, avatar } = req.body as { name?: string; phone?: string; avatar?: string }
 
-    const updated = await UserService.updateProfile(userId, { name, phone })
+    const updated = await UserService.updateProfile(userId, { name, phone, avatar })
 
     ApiResponse.success(res, updated, 'Profile updated successfully')
   } catch (err) {

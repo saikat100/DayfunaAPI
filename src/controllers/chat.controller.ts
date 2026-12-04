@@ -71,6 +71,11 @@ export const sendMessage: RequestHandler = async (req, res): Promise<void> => {
       ApiResponse.error(res, 'Chat not found or inactive', 404)
       return
     }
+    const e = error as Error & { statusCode?: number }
+    if (e.statusCode) {
+      ApiResponse.error(res, e.message, e.statusCode)
+      return
+    }
     ApiResponse.error(res, 'Failed to send message', 500, error)
   }
 }
@@ -88,7 +93,7 @@ export const getMessages: RequestHandler = async (req, res): Promise<void> => {
       return
     }
 
-    const result = await ChatService.getMessages(chatId, req.query as Record<string, unknown>)
+    const result = await ChatService.getMessages(chatId, req.query as Record<string, unknown>, req.user!.id, req.user!.role)
     ApiResponse.paginated(
       res,
       result.messages,
@@ -98,6 +103,11 @@ export const getMessages: RequestHandler = async (req, res): Promise<void> => {
       'Messages retrieved successfully',
     )
   } catch (error) {
+    const e = error as Error & { statusCode?: number }
+    if (e.statusCode) {
+      ApiResponse.error(res, e.message, e.statusCode)
+      return
+    }
     ApiResponse.error(res, 'Failed to retrieve messages', 500, error)
   }
 }
@@ -114,9 +124,14 @@ export const markRead: RequestHandler = async (req, res): Promise<void> => {
       return
     }
 
-    const result = await ChatService.markRead(chatId, req.user!.id)
+    const result = await ChatService.markRead(chatId, req.user!.id, req.user!.role)
     ApiResponse.success(res, result, 'Messages marked as read')
   } catch (error) {
+    const e = error as Error & { statusCode?: number }
+    if (e.statusCode) {
+      ApiResponse.error(res, e.message, e.statusCode)
+      return
+    }
     ApiResponse.error(res, 'Failed to mark messages as read', 500, error)
   }
 }
@@ -146,7 +161,7 @@ export const getAgencyChats: RequestHandler = async (req, res): Promise<void> =>
       return
     }
 
-    const chats = await ChatService.getAgencyChats(agencyId)
+    const chats = await ChatService.getAgencyChats(agencyId, req.user!.id)
     ApiResponse.success(res, chats, 'Agency chats retrieved successfully')
   } catch (error) {
     ApiResponse.error(res, 'Failed to retrieve agency chats', 500, error)

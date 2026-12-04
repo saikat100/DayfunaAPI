@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { authenticateToken } from '../middleware/auth.middleware'
-import { authLimiter } from '../middleware/rateLimiter.middleware'
+import { authLimiter, registerLimiter } from '../middleware/rateLimiter.middleware'
 import { validate } from '../middleware/validate.middleware'
 import {
   registerSchema,
@@ -21,7 +21,7 @@ import {
 const router = Router()
 
 // POST /api/v1/auth/register
-router.post('/register', authLimiter, validate(registerSchema), register)
+router.post('/register', registerLimiter, validate(registerSchema), register)
 
 // POST /api/v1/auth/login
 router.post('/login', authLimiter, validate(loginSchema), login)

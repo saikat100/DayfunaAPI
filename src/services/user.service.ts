@@ -59,13 +59,14 @@ export class UserService {
    */
   static async updateProfile(
     userId: number,
-    data: { name?: string; phone?: string },
+    data: { name?: string; phone?: string; avatar?: string },
   ) {
     const updated = await prisma.user.update({
       where: { id: userId },
       data: {
         ...(data.name !== undefined && { name: data.name }),
         ...(data.phone !== undefined && { phone: data.phone }),
+        ...(data.avatar !== undefined && { avatar: data.avatar }),
       },
       select: {
         id: true,
@@ -132,7 +133,7 @@ export class UserService {
   /**
    * Delete (soft + anonymise) the authenticated user's account.
    * Bookings, payments, reviews and messages are kept for the other party's
-   * records; only the user's personal data is removed.
+   * records; the user's personal data, uploaded document rows and block entries are removed.
    * Throws AuthError 401 on a wrong password and 409 while active bookings exist.
    */
   static async deleteAccount(userId: number, password: string): Promise<void> {
@@ -195,6 +196,9 @@ export class UserService {
         })
       }
       await tx.deviceToken.deleteMany({ where: { userId } })
+      // Uploaded booking documents: remove the pointers (hosted files cannot be recalled).
+      await tx.bookingDocument.deleteMany({ where: { userId } })
+      await tx.userBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } })
       await tx.user.update({
         where: { id: userId },
         data: {

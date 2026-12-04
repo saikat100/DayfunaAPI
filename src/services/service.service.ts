@@ -90,8 +90,14 @@ function stayData(data: CreateServiceInput | UpdateServiceInput) {
     ...(data.cleaningFee !== undefined && { cleaningFee: String(data.cleaningFee) }),
     houseRules: pick(data.houseRules),
     ...(data.cancellationPolicy !== undefined && { cancellationPolicy: data.cancellationPolicy }),
+    ...(data.thumbnail !== undefined && { thumbnail: data.thumbnail }),
+    ...(data.gallery !== undefined && {
+      gallery: (data.gallery && data.gallery.length > 0 ? data.gallery : Prisma.DbNull) as Prisma.InputJsonValue,
+    }),
   }
 }
+
+let citiesCache: { data: { city: string; count: number; cover: string | null }[]; expires: number } | null = null
 
 // ─── Service Service ───────────────────────────────────────────────────────────
 
@@ -294,17 +300,22 @@ export const serviceService = {
    *  - `{ error: 'forbidden' }` when the caller is not the owner
    */
   async update(id: number, agencyId: number, data: UpdateServiceInput) {
+    // Owners may edit their own paused (inactive) listings; others still get 404 for inactive ones.
     const existing = await prisma.service.findFirst({
-      where: { id, isActive: true, deletedAt: null },
-      select: { id: true, agencyId: true },
+      where: { id, deletedAt: null },
+      select: { id: true, agencyId: true, isActive: true, deactivatedByAdmin: true },
     })
 
-    if (!existing) {
+    if (!existing || (!existing.isActive && existing.agencyId !== agencyId)) {
       return { error: 'not_found' as const }
     }
 
     if (existing.agencyId !== agencyId) {
       return { error: 'forbidden' as const }
+    }
+
+    if (existing.deactivatedByAdmin && data.isActive === true) {
+      return { error: 'paused_by_admin' as const }
     }
 
     // If title is being changed, regenerate a unique slug
@@ -425,7 +436,8 @@ export const serviceService = {
 
     const updated = await prisma.service.update({
       where: { id },
-      data: { isActive: !service.isActive },
+      // Admin pausing marks the listing so the host cannot resume it; admin re-activating clears the mark.
+      data: { isActive: !service.isActive, deactivatedByAdmin: service.isActive },
       include: {
         agency: { select: agencySelect },
         category: { select: categorySelect },
@@ -433,6 +445,73 @@ export const serviceService = {
     })
 
     return updated
+  },
+
+  /**
+   * Owner-only list of an agency's own listings, including paused (inactive) ones.
+   * `status`: active | inactive | all (default all).
+   */
+  async getMine(agencyId: number, params: { page: number; limit: number; status: 'active' | 'inactive' | 'all' }) {
+    const { page, limit, status } = params
+    const { skip } = getPaginationParams({ page, limit })
+    const where: Prisma.ServiceWhereInput = {
+      agencyId,
+      deletedAt: null,
+      ...(status === 'active' && { isActive: true }),
+      ...(status === 'inactive' && { isActive: false }),
+    }
+    const [services, total] = await Promise.all([
+      prisma.service.findMany({
+        where, skip, take: limit, orderBy: { createdAt: 'desc' },
+        include: { agency: { select: agencySelect }, category: { select: categorySelect } },
+      }),
+      prisma.service.count({ where }),
+    ])
+    return { services, meta: buildPaginatedMeta(total, page, limit) }
+  },
+
+  /**
+   * Owner (or admin) sets/toggles isActive. `desired` undefined = toggle.
+   * A host cannot re-activate a listing an admin paused (`deactivatedByAdmin`).
+   */
+  async setActive(id: number, agencyId: number | null, desired?: boolean) {
+    const service = await prisma.service.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, agencyId: true, isActive: true, deactivatedByAdmin: true },
+    })
+    if (!service) return { error: 'not_found' as const }
+    if (agencyId !== null && service.agencyId !== agencyId) return { error: 'forbidden' as const }
+    if (service.deactivatedByAdmin && (desired ?? !service.isActive) === true) {
+      return { error: 'paused_by_admin' as const }
+    }
+    const updated = await prisma.service.update({
+      where: { id },
+      data: { isActive: desired ?? !service.isActive },
+      include: { agency: { select: agencySelect }, category: { select: categorySelect } },
+    })
+    return { service: updated }
+  },
+
+  /** Active listings grouped by city: `[{ city, count, cover }]`, cached for 5 minutes. */
+  async getCities() {
+    if (citiesCache && citiesCache.expires > Date.now()) return citiesCache.data
+    const rows = await prisma.service.findMany({
+      where: { isActive: true, deletedAt: null, city: { not: null } },
+      select: { city: true, thumbnail: true },
+      orderBy: [{ isFeatured: 'desc' }, { rating: 'desc' }, { totalReviews: 'desc' }, { id: 'asc' }],
+    })
+    const map = new Map<string, { city: string; count: number; cover: string | null }>()
+    for (const r of rows) {
+      const city = r.city?.trim()
+      if (!city) continue
+      const entry = map.get(city) ?? { city, count: 0, cover: null }
+      entry.count += 1
+      if (!entry.cover && r.thumbnail) entry.cover = r.thumbnail
+      map.set(city, entry)
+    }
+    const data = [...map.values()].sort((a, b) => b.count - a.count || a.city.localeCompare(b.city))
+    citiesCache = { data, expires: Date.now() + 5 * 60 * 1000 }
+    return data
   },
 
   /** Unavailable ranges (bookings + host blocks) for a public availability calendar. */

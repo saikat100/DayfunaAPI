@@ -20,6 +20,11 @@ export const registerSchema = z.object({
   password: passwordSchema,
   phone: z.string().trim().optional(),
   role: z.enum(['USER', 'AGENCY']).default('USER'),
+  // Optional host/business name for AGENCY signups (defaults to `name`). Blank counts as missing.
+  agencyName: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().min(2, 'Host or agency name must be at least 2 characters').max(200, 'Host or agency name must be at most 200 characters').optional(),
+  ),
 })
 
 export const loginSchema = z.object({

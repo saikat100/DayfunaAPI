@@ -10,6 +10,9 @@ import {
   updateUserStatus,
   getCommissions,
 } from '../controllers/admin.controller'
+import { adminListReports, adminUpdateReport } from '../controllers/report.controller'
+import { validate } from '../middleware/validate.middleware'
+import { updateReportSchema, reportIdParamSchema } from '../validators/report.validator'
 
 // ─── Admin Router ──────────────────────────────────────────────────────────────
 
@@ -65,5 +68,17 @@ router.get('/agencies', ...adminGuard, getAgencies)
  * Query: page, limit, status, agencyId
  */
 router.get('/commissions', ...adminGuard, getCommissions)
+
+/**
+ * GET /api/v1/admin/reports
+ * Moderation queue. Query: status, targetType, page, limit
+ */
+router.get('/reports', ...adminGuard, adminListReports)
+
+/**
+ * PATCH /api/v1/admin/reports/:id
+ * Body: { status?, adminNote? }
+ */
+router.patch('/reports/:id', ...adminGuard, validate(reportIdParamSchema, 'params'), validate(updateReportSchema), adminUpdateReport)
 
 export default router

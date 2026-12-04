@@ -2,6 +2,8 @@ import { Router } from 'express'
 import {
   getAllServices,
   getFeaturedServices,
+  getServiceCities,
+  getMyServices,
   getServiceById,
   getServiceBySlug,
   createService,
@@ -28,6 +30,12 @@ router.get('/', getAllServices)
 
 // GET /api/v1/services/featured  (must appear before /:id to avoid capture)
 router.get('/featured', getFeaturedServices)
+
+// GET /api/v1/services/cities  (public; before /:id)
+router.get('/cities', getServiceCities)
+
+// GET /api/v1/services/mine  (AGENCY owner, includes inactive; before /:id)
+router.get('/mine', authenticateToken, requireRole('AGENCY'), getMyServices)
 
 // GET /api/v1/services/slug/:slug
 router.get('/slug/:slug', getServiceBySlug)
@@ -83,11 +91,11 @@ router.patch(
   toggleFeaturedService,
 )
 
-// PATCH /api/v1/services/:id/active
+// PATCH /api/v1/services/:id/active  (ADMIN toggles any; AGENCY owner sets/toggles own, body { isActive? })
 router.patch(
   '/:id/active',
   authenticateToken,
-  requireRole('ADMIN'),
+  requireRole('ADMIN', 'AGENCY'),
   toggleActiveService,
 )
 

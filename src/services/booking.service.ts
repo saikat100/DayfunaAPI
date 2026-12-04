@@ -54,6 +54,7 @@ const bookingIncludes = {
       address: true,
       checkInTime: true,
       checkOutTime: true,
+      cancellationPolicy: true,
     },
   },
   agency: {
@@ -323,6 +324,12 @@ class BookingService {
       }
     }
 
+    // Commission is a host/admin figure; guests never see it (web does not read it).
+    if (role === 'USER') {
+      const { commission: _commission, ...rest } = booking
+      return rest as typeof booking
+    }
+
     return booking
   }
 
@@ -401,6 +408,13 @@ class BookingService {
         if (current !== BookingStatus.IN_PROGRESS && current !== BookingStatus.CONFIRMED) {
           throw Object.assign(
             new Error(`Cannot complete a booking with status ${current}`),
+            { statusCode: 422 },
+          )
+        }
+        // Stays cannot be completed before the guest's check-in day (legacy/non-stay bookings have no checkIn).
+        if (booking.checkIn && booking.checkIn.getTime() > todayUtc().getTime()) {
+          throw Object.assign(
+            new Error('This stay cannot be completed before the check-in date'),
             { statusCode: 422 },
           )
         }

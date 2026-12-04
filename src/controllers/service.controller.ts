@@ -28,6 +28,40 @@ export const getAllServices: RequestHandler = async (req, res): Promise<void> =>
 }
 
 /**
+ * GET /api/v1/services/cities
+ * Public – active listings grouped by city: [{ city, count, cover }].
+ */
+export const getServiceCities: RequestHandler = async (_req, res): Promise<void> => {
+  try {
+    ApiResponse.success(res, await serviceService.getCities(), 'Cities retrieved successfully')
+  } catch (error) {
+    ApiResponse.error(res, 'Failed to retrieve cities', 500, error)
+  }
+}
+
+/**
+ * GET /api/v1/services/mine?status=active|inactive|all&page=&limit=
+ * Agency only – the caller's own listings, including paused ones.
+ */
+export const getMyServices: RequestHandler = async (req, res): Promise<void> => {
+  try {
+    const agencyId = req.user?.agencyId
+    if (!agencyId) {
+      ApiResponse.error(res, 'Host profile not found for this account', 403)
+      return
+    }
+    const q = req.query as Record<string, string | undefined>
+    const page = Math.max(1, parseInt(q.page ?? '1', 10) || 1)
+    const limit = Math.min(100, Math.max(1, parseInt(q.limit ?? '10', 10) || 10))
+    const status = q.status === 'active' || q.status === 'inactive' ? q.status : 'all'
+    const { services, meta } = await serviceService.getMine(agencyId, { page, limit, status })
+    ApiResponse.paginated(res, services, meta.total, meta.page, meta.limit, 'Listings retrieved successfully')
+  } catch (error) {
+    ApiResponse.error(res, 'Failed to retrieve listings', 500, error)
+  }
+}
+
+/**
  * GET /api/services/featured
  * Public – returns up to N featured services.
  */
@@ -154,6 +188,10 @@ export const updateService: RequestHandler = async (req, res): Promise<void> => 
         ApiResponse.error(res, 'You do not have permission to update this listing', 403)
         return
       }
+      if (result.error === 'paused_by_admin') {
+        ApiResponse.error(res, 'This listing was paused by Dayfuna. Contact support.', 403)
+        return
+      }
     }
 
     ApiResponse.success(res, result, 'Service updated successfully')
@@ -244,7 +282,31 @@ export const toggleActiveService: RequestHandler = async (req, res): Promise<voi
       return
     }
 
-    const service = await serviceService.toggleActive(id)
+    let service
+    if (req.user?.role === 'ADMIN') {
+      service = await serviceService.toggleActive(id)
+    } else {
+      const agencyId = req.user?.agencyId
+      if (!agencyId) {
+        ApiResponse.error(res, 'Host profile not found for this account', 403)
+        return
+      }
+      const desired = typeof req.body?.isActive === 'boolean' ? req.body.isActive : undefined
+      const result = await serviceService.setActive(id, agencyId, desired)
+      if ('error' in result) {
+        if (result.error === 'forbidden') {
+          ApiResponse.error(res, 'You do not have permission to update this listing', 403)
+          return
+        }
+        if (result.error === 'paused_by_admin') {
+          ApiResponse.error(res, 'This listing was paused by Dayfuna. Contact support.', 403)
+          return
+        }
+        service = null
+      } else {
+        service = result.service
+      }
+    }
 
     if (!service) {
       ApiResponse.error(res, 'Listing not found', 404)
@@ -273,7 +335,11 @@ export const getServiceAvailability: RequestHandler = async (req, res): Promise<
     }
     const parsed = availabilityQuerySchema.safeParse(req.query)
     if (!parsed.success) {
-      ApiResponse.error(res, 'Invalid query parameters', 400, parsed.error.issues)
+      res.status(422).json({
+        success: false,
+        message: 'Validation failed',
+        errors: parsed.error.issues.map((i) => ({ field: i.path.join('.') || 'root', message: i.message })),
+      })
       return
     }
     const from = parsed.data.from ? parseDateOnly(parsed.data.from) : todayUtc()

@@ -30,6 +30,8 @@ const stayFields = {
   cleaningFee: z.number().min(0).optional(),
   houseRules: z.string().max(5000).optional().nullable(),
   cancellationPolicy: CancellationPolicyEnum.optional(),
+  thumbnail: z.string().trim().url('Thumbnail must be a valid URL').max(500).optional().nullable(),
+  gallery: z.array(z.string().trim().url('Gallery entries must be valid URLs').max(500)).max(30).optional().nullable(),
 }
 
 // ─── Create Service Schema ─────────────────────────────────────────────────────
